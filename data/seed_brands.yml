@@ -1,0 +1,72 @@
+# Seed-список брендов онлайн-казино, активно таргетирующих RU/CIS-аудиторию.
+# Используется в качестве поисковых запросов в глобальном поиске Telegram.
+#
+# Структура:
+#   - name:     каноническое имя бренда (для группировки в БД)
+#     queries:  список поисковых строк (бренд + морфологические/транслитные
+#               варианты + типичные "приманки" зеркал)
+#
+# Пополняйте список по мере накопления знаний об операторах.
+# На MVP здесь ~15 наиболее распространённых брендов, чтобы получить
+# первый сигнал не утонув в шуме.
+
+brands:
+  - name: 1xbet
+    queries: ["1xbet", "1хбет", "1xbet зеркало", "1xbet рабочее"]
+
+  - name: 1win
+    queries: ["1win", "1вин", "1win зеркало", "1win casino", "1win промокод"]
+
+  - name: mostbet
+    queries: ["mostbet", "мостбет", "mostbet зеркало"]
+
+  - name: vavada
+    queries: ["vavada", "вавада", "vavada casino", "vavada зеркало"]
+
+  - name: pin-up
+    queries: ["pin-up", "пин-ап", "pinup casino", "pinup зеркало"]
+
+  - name: drip
+    queries: ["drip casino", "дрип казино"]
+
+  - name: gama
+    queries: ["gama casino", "гама казино"]
+
+  - name: izzi
+    queries: ["izzi casino", "иззи казино"]
+
+  - name: jet
+    queries: ["jet casino", "джет казино"]
+
+  - name: parimatch
+    queries: ["parimatch", "париматч"]
+
+  - name: leon
+    queries: ["leon casino", "леон казино", "leonbets"]
+
+  - name: melbet
+    queries: ["melbet", "мелбет"]
+
+  - name: lex
+    queries: ["lex casino", "лекс казино"]
+
+  - name: monro
+    queries: ["monro casino", "монро казино"]
+
+  - name: starda
+    queries: ["starda casino", "старда казино"]
+
+# Общие казино-ключевые слова (без привязки к бренду) — используются как
+# слабый сигнал и не запускаются в поиск отдельно, чтобы не утонуть в шуме.
+# В классификаторе будут давать +score, если найдены в title/about канала.
+generic_keywords:
+  - "казино"
+  - "casino"
+  - "слоты"
+  - "slots"
+  - "ставки"
+  - "букмекер"
+  - "промокод казино"
+  - "зеркало казино"
+  - "freespin"
+  - "фриспины"

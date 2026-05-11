@@ -1,0 +1,45 @@
+[project]
+name = "tgambling"
+version = "0.1.0"
+description = "Detector of online-casino channels and their mirror domains in Telegram."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Proprietary" }
+authors = [{ name = "wellskii" }]
+
+dependencies = [
+    "telethon>=1.36,<2.0",
+    "python-dotenv>=1.0",
+    "pyyaml>=6.0",
+    "tldextract>=5.1",
+    "click>=8.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "ruff>=0.5",
+]
+
+[project.scripts]
+tgambling = "tgambling.cli:cli"
+
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["tgambling*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "UP", "B"]
+ignore = ["E501"]

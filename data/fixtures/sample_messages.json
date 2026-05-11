@@ -1,0 +1,61 @@
+{
+  "_comment": "Синтетическая фикстура для оффлайн-тестирования pipeline. Каналы и URL вымышленные.",
+  "channels": [
+    {
+      "tg_id": 1000001,
+      "username": "casino_promo_demo",
+      "title": "Casino Promo Demo",
+      "about": "Промо казино, фриспины, зеркала. (demo fixture)",
+      "participants": 12345,
+      "match_queries": ["1win", "1вин", "vavada"],
+      "messages": [
+        {
+          "tg_msg_id": 101,
+          "posted_at": "2026-05-01T10:15:00+00:00",
+          "text": "Новое зеркало: https://1win-mirror-487.bet/?ref=promo Заходи и забирай 200 фриспинов!",
+          "fwd_from": null
+        },
+        {
+          "tg_msg_id": 102,
+          "posted_at": "2026-05-02T11:00:00+00:00",
+          "text": "Vavada работает! vavada-online-12.top — рабочая ссылка на сегодня",
+          "fwd_from": null
+        },
+        {
+          "tg_msg_id": 103,
+          "posted_at": "2026-05-03T12:30:00+00:00",
+          "text": "Доброе утро) Сегодня без ссылок, просто отдыхаем.",
+          "fwd_from": null
+        },
+        {
+          "tg_msg_id": 104,
+          "posted_at": "2026-05-04T14:00:00+00:00",
+          "text": "Гайд по 1win — t.me/some_guide_chan + рабочее зеркало https://1win-actual-93.click",
+          "fwd_from": "PeerChannel(channel_id=2000002)"
+        }
+      ]
+    },
+    {
+      "tg_id": 1000002,
+      "username": "slots_freespin_demo",
+      "title": "Slots & Freespins Demo",
+      "about": "Только лучшие слоты и фриспины. (demo fixture)",
+      "participants": 5421,
+      "match_queries": ["mostbet", "мостбет"],
+      "messages": [
+        {
+          "tg_msg_id": 201,
+          "posted_at": "2026-05-05T09:00:00+00:00",
+          "text": "Mostbet рабочее зеркало: mostbet-rb-71.xyz/casino — 100 фриспинов новичкам",
+          "fwd_from": null
+        },
+        {
+          "tg_msg_id": 202,
+          "posted_at": "2026-05-06T10:00:00+00:00",
+          "text": "Пишите в личку @support_mb_demo за промокодом.",
+          "fwd_from": null
+        }
+      ]
+    }
+  ]
+}
