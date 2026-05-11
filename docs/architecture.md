@@ -70,6 +70,69 @@
 - ToS Telegram: user-аккаунты в automated режиме — серая зона. Нужен пул с ротацией.
 - Rate limits (FloodWait): ~20 join/min, ~200 join/day на аккаунт.
 
+## Anti-ban (v0.1.1, реализовано)
+
+Один TG-аккаунт, спамящий поисковыми запросами, живёт минуты. Поэтому в боевом режиме мы работаем через **пул аккаунтов** с дисциплиной.
+
+### Аккаунты
+
+- **Формат tdata** — папка Telegram Desktop. Грузится через `opentele` с флагом `UseCurrentSession`, что **сохраняет**:
+  - тот же `auth_key`, что и у живого desktop-клиента (не создаём новую сессию),
+  - официальный TelegramDesktop `api_id` (важно для anti-fraud — не похоже на «Python bot»),
+  - device-fingerprint (device_model, system_version, app_version).
+- **Формат `.session`** (Telethon) — открывается напрямую, но с принудительным правдоподобным device-info (iPhone/Android, ru-локаль). Слабее tdata по anti-fraud-скору.
+- **Формат session_json** (Pyrogram) — пока не поддерживается, добавим если появятся такие аккаунты.
+
+Каждый аккаунт сидит за **своим мобильным прокси** (1 SIM = 1 порт = 1 аккаунт). Авторотация IP — на стороне провайдера (`iproxy.online` / `mobileproxy.space`). На soft-ban'е дёргаем HTTP-эндпоинт «сменить IP сейчас» через `proxy_change_url`.
+
+### Состояние пула — в SQLite
+
+Таблица `accounts` хранит:
+- статус (active / cooldown / quota_exhausted / banned),
+- счётчики использований за сутки (`searches_today`, `channels_today`, `messages_today`) — сбрасываются на UTC-полночь,
+- `cooldown_until` для FloodWait/PeerFlood,
+- `soft_ban_count`, `flood_wait_count` для диагностики,
+- `last_error` для прозрачности.
+
+**Critically:** persistence нужен потому, что без него рестарт процесса сбрасывает cooldown — и аккаунт, словивший FloodWait 6 часов, сразу пойдёт долбить API снова, что прямой путь в hard-ban.
+
+### Дисциплина выбора аккаунта
+
+При каждом TG-запросе:
+
+1. `AccountManager.acquire(op)` — выбирает аккаунт по **round-robin** (`ORDER BY last_used_at ASC`).
+2. Фильтр: `status='active'` и `<op>_today < daily_<op>`.
+3. Если нет подходящего → `NoAccountsAvailable`, pipeline пропускает этот запрос и идёт дальше.
+
+Лимиты (значения по умолчанию, можно переопределить per-account):
+- `daily_searches = 150` — глобальный поиск.
+- `daily_channels_joined = 100` — официальный лимит TG ~200/сутки, берём половину.
+- `daily_messages_read = 5000` — мягкий, чтения дешевле.
+
+### Реакции на ошибки
+
+| Telethon-ошибка | Действие |
+|---|---|
+| `FloodWaitError(seconds<60)` | sleep на `e.seconds + 1`, аккаунт остаётся active. Это норма rate-limiting. |
+| `FloodWaitError(seconds≥60)` | `status=cooldown`, `cooldown_until = now+e.seconds`. Следующий запрос — другой аккаунт. |
+| `PeerFloodError` | soft-ban за «спам-поведение». `cooldown=1ч` + `force_rotate_ip` (если есть URL). Инкремент `soft_ban_count`. На 3-м — `BANNED`. |
+| `SlowModeWaitError` | log + skip канала. На сам аккаунт не влияет. |
+| `AuthKeyError` / `UserDeactivatedError` | терминальный `BANNED`. |
+| `ChannelPrivateError` / `UsernameInvalidError` | log + skip конкретного канала. На аккаунт не влияет. |
+
+### Что НЕ делаем (и почему)
+
+- **`get_participants` чужих каналов** — самый частый триггер soft-ban'а. Граф связности строим через `MessageFwdHeader.from_id` и mention'ы в тексте (это бесплатно по API).
+- **Запись/реакции/голосование** — user-аккаунты ТОЛЬКО читают.
+- **Подписка на каналы** — пока не используем (опционально включаем на v0.2+, под лимит 100/день).
+- **Параллельные запросы одним аккаунтом** — `acquire` сериализован lock'ом, гарантирует «один-аккаунт-одна-операция-в-момент-времени».
+
+### Что вынесено в v0.1.2+
+
+- Detection AuthKeyDuplicatedError (когда аккаунт «зависает» в двух session-файлах).
+- Warming-behavior: раз в час открыть пару популярных каналов «как живой юзер», чтобы anti-fraud видел разнообразие активности.
+- Распределённый пул (Redis-backed) для multi-process краулера. Пока — один процесс, один lock.
+
 ### Roadmap v0.2: TGStat / Lyzem
 
 TGStat индексирует ~3 млн RU-каналов и ~59 млрд постов, ~32 млн новых публикаций/день. Платный Search API (от ~10 тыс ₽/мес) даёт полнотекстовый поиск и фильтры. Для нас это:

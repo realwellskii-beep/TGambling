@@ -166,23 +166,22 @@ async def build_source(config: Config, *, mode: str, fixture_path: Path | None) 
         return FixtureDiscovery(fixture_path)
 
     if mode == "telethon":
-        from tgambling.discovery.telethon_src import TelethonDiscovery
+        from tgambling.accounts.manager import AccountManager
+        from tgambling.discovery.telethon_src import build_telethon_source
 
-        if not config.has_telegram_credentials():
+        mgr = AccountManager(config.db_path)
+        if not mgr.list_accounts():
             raise RuntimeError(
-                "Missing Telegram credentials. Fill TG_API_ID, TG_API_HASH, TG_PHONE in .env, "
-                "or run with --mode fixture for offline testing."
+                "Account pool is empty. Add accounts via "
+                "`tgambling accounts add --name N --tdata path/to/tdata --proxy socks5://...`. "
+                "Или используйте `--mode fixture` для оффлайн-тестов."
             )
-        sessions_dir = config.db_path.parent.parent / "sessions"
-        src = TelethonDiscovery(
-            api_id=config.tg_api_id,  # type: ignore[arg-type]
-            api_hash=config.tg_api_hash,  # type: ignore[arg-type]
-            session_name=config.tg_session_name,
-            session_dir=sessions_dir,
+        return await build_telethon_source(
+            account_manager=mgr,
             request_delay_sec=config.request_delay_sec,
+            fallback_api_id=config.tg_api_id,
+            fallback_api_hash=config.tg_api_hash,
         )
-        await src.start(phone=config.tg_phone)
-        return src
 
     raise ValueError(f"Unknown discovery mode: {mode!r}")
 

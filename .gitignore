@@ -20,6 +20,10 @@ env/
 *.session-journal
 sessions/
 
+# Account pool — tdata folders + per-account configs (содержат auth_keys).
+accounts/
+!accounts/.gitkeep
+
 # Local data
 *.db
 *.sqlite

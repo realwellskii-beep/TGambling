@@ -41,11 +41,16 @@ class Seeds:
 class Config:
     """Полная конфигурация рантайма. Создаётся через `Config.load()`."""
 
-    # Telegram
+    # Telegram — fallback креды для session-формата (НЕ для tdata: там
+    # opentele берёт официальный TelegramDesktop API из самого tdata).
     tg_api_id: int | None
     tg_api_hash: str | None
     tg_phone: str | None
     tg_session_name: str
+
+    # Корень папки с аккаунтами на ФС. Структура:
+    #   accounts/<name>/tdata/<...desktop files...>
+    accounts_root: Path
 
     # Crawler
     messages_per_channel: int
@@ -76,6 +81,7 @@ class Config:
 
         db_path = _resolve_path(os.getenv("DB_PATH", "data/runtime/tgambling.db"))
         seeds_path = _resolve_path(os.getenv("SEEDS_PATH", "data/seed_brands.yml"))
+        accounts_root = _resolve_path(os.getenv("ACCOUNTS_ROOT", "accounts"))
 
         seeds = _load_seeds(seeds_path)
 
@@ -90,6 +96,7 @@ class Config:
             db_path=db_path,
             seeds_path=seeds_path,
             seeds=seeds,
+            accounts_root=accounts_root,
             log_level=os.getenv("LOG_LEVEL", "INFO"),
         )
 

@@ -44,12 +44,7 @@ pip install -e ".[dev]"
 cp .env.example .env
 ```
 
-Заполните минимум:
-
-- `TG_API_ID`, `TG_API_HASH` — получите на <https://my.telegram.org> → API development tools.
-- `TG_PHONE` — телефон user-аккаунта в формате `79991234567`.
-
-При первом запуске Telethon запросит SMS-код подтверждения и сохранит сессию в `sessions/<TG_SESSION_NAME>.session` (этот файл — секрет, в git не попадает).
+Креды Telegram-аккаунтов в `.env` **больше не нужны** — для боевого режима используем пул tdata-аккаунтов с per-account прокси (см. ниже). Переменные `TG_API_ID` / `TG_API_HASH` / `TG_PHONE` остаются как fallback для редкого `--format=session` (без tdata).
 
 ### 3. Запуск
 
@@ -61,15 +56,40 @@ tgambling channels
 tgambling domains
 ```
 
-Должно вывести 2 канала из `data/fixtures/sample_messages.json` и 3 «казино-домена».
+Должно вывести 2 канала из `data/fixtures/sample_messages.json` и 4 «казино-домена».
 
-**Боевой режим:**
+**Боевой режим (требует tdata-аккаунты + мобильные прокси):**
 
 ```bash
+# 1) Положите папки tdata в accounts/<name>/tdata/<files...>
+# 2) Зарегистрируйте каждый аккаунт в пуле:
+tgambling accounts add --name acc01 \
+    --tdata accounts/acc01/tdata \
+    --proxy socks5://user:pass@proxy.iproxy.online:7001 \
+    --proxy-change-url 'https://api.iproxy.online/v1/changeIP?key=YOUR_KEY&portId=PORT_ID'
+
+# 3) Проверьте, что аккаунт авторизован:
+tgambling accounts test --name acc01
+# OK: @username (id=12345678, name='...')
+
+# 4) Поехали:
 tgambling crawl --mode telethon
 ```
 
-Пройдёт по всем `brand × query` из `data/seed_brands.yml`, найдёт публичные каналы, прочитает по `MESSAGES_PER_CHANNEL` (по умолчанию 200) последних сообщений из каждого, вытащит URL.
+Pipeline пройдёт по всем `brand × query` из `data/seed_brands.yml`, на каждый запрос возьмёт следующий доступный аккаунт из пула (round-robin по `last_used_at`), прочитает по `MESSAGES_PER_CHANNEL` (по умолчанию 200) последних сообщений из каждого канала.
+
+### Anti-ban механика
+
+См. полное описание в [`docs/architecture.md`](docs/architecture.md), раздел «Anti-ban». Кратко в v0.1.1 уже работает:
+
+- **Пул аккаунтов** с round-robin выбором (`tgambling accounts list`).
+- **tdata-loader через opentele** с флагом `UseCurrentSession` — сохраняет device-fingerprint живого Telegram Desktop, что критично для anti-fraud.
+- **Per-account SOCKS5-прокси** (Telethon native).
+- **Суточные квоты:** `daily_searches=150`, `daily_channels=100`, `daily_messages=5000` на аккаунт; сбрасываются на UTC-полночь.
+- **FloodWaitError:** короткий (<60с) — `sleep` в месте; длинный — аккаунт уходит в cooldown до `now+e.seconds`.
+- **PeerFloodError:** soft-ban за «спам-поведение»; cooldown 1 час + если задан `proxy_change_url`, дёргаем HTTP-API провайдера для смены IP. 3 PeerFlood'а подряд → BANNED.
+- **AuthKeyError / UserDeactivatedError:** терминальный BANNED, аккаунт больше не выбирается.
+- **Persistence**: всё состояние пула в SQLite (`accounts` table), переживает рестарты — без этого можно сразу влететь в hard-ban.
 
 ### 4. Посмотреть результат
 

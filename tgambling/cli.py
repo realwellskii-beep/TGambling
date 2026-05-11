@@ -1,12 +1,15 @@
-"""CLI: `tgambling crawl | channels | domains`."""
+"""CLI: `tgambling crawl | channels | domains | accounts`."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from pathlib import Path
 
 import click
 
+from tgambling.accounts.base import AccountConfig, AccountFormat
+from tgambling.accounts.manager import AccountManager
 from tgambling.config import Config
 from tgambling.pipeline import run_crawl_sync
 from tgambling.storage import channels_overview, connect, init_db, top_domains
@@ -87,7 +90,147 @@ def init() -> None:
     """Создать схему БД (идемпотентно)."""
     config = Config.load()
     init_db(config.db_path)
+    AccountManager(config.db_path)  # инициализирует таблицы accounts
     click.echo(f"DB initialized at {config.db_path}")
+
+
+# ---------------- accounts ----------------
+
+
+@cli.group()
+def accounts() -> None:
+    """Управление пулом TG-аккаунтов (tdata / session)."""
+
+
+@accounts.command("add")
+@click.option("--name", required=True, help="Уникальное имя аккаунта в пуле.")
+@click.option(
+    "--tdata",
+    "tdata_path",
+    type=click.Path(exists=True, file_okay=False, dir_okay=True, path_type=Path),
+    help="Папка tdata (Telegram Desktop).",
+)
+@click.option(
+    "--session",
+    "session_path",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    help="Файл .session (Telethon-формат). Альтернатива --tdata.",
+)
+@click.option("--proxy", "proxy_uri", default=None, help="SOCKS5/HTTP proxy URI.")
+@click.option(
+    "--proxy-change-url",
+    default=None,
+    help="HTTP-эндпоинт мобильного прокси для смены IP при PeerFloodError.",
+)
+@click.option("--daily-searches", type=int, default=150, show_default=True)
+@click.option("--daily-channels", type=int, default=100, show_default=True)
+@click.option("--daily-messages", type=int, default=5000, show_default=True)
+def accounts_add(
+    name: str,
+    tdata_path: Path | None,
+    session_path: Path | None,
+    proxy_uri: str | None,
+    proxy_change_url: str | None,
+    daily_searches: int,
+    daily_channels: int,
+    daily_messages: int,
+) -> None:
+    """Зарегистрировать аккаунт в пуле.
+
+    Реально не открывает Telegram-соединение — только пишет конфиг в БД.
+    Авторизация проверится при первом `tgambling crawl --mode telethon`.
+
+    Пример:
+      tgambling accounts add --name acc01 --tdata accounts/acc01/tdata \\
+          --proxy socks5://user:pass@proxy.iproxy.online:7000 \\
+          --proxy-change-url 'https://api.iproxy.online/v1/changeIP?key=K&portId=P'
+    """
+    if (tdata_path is None) == (session_path is None):
+        raise click.BadParameter("Either --tdata or --session must be specified (not both).")
+
+    if tdata_path:
+        fmt = AccountFormat.TDATA
+        sess = tdata_path
+    else:
+        fmt = AccountFormat.SESSION
+        sess = session_path  # type: ignore[assignment]
+
+    cfg = AccountConfig(
+        name=name,
+        format=fmt,
+        session_path=sess,
+        proxy_uri=proxy_uri,
+        proxy_change_url=proxy_change_url,
+        daily_searches=daily_searches,
+        daily_channels_joined=daily_channels,
+        daily_messages_read=daily_messages,
+    )
+    mgr = AccountManager(Config.load().db_path)
+    mgr.register(cfg)
+    click.echo(f"Account {name!r} registered ({fmt.value}, proxy={proxy_uri or 'none'}).")
+
+
+@accounts.command("list")
+def accounts_list() -> None:
+    """Сводка по аккаунтам пула."""
+    mgr = AccountManager(Config.load().db_path)
+    rows = mgr.list_accounts()
+    if not rows:
+        click.echo("(no accounts yet — see `tgambling accounts add --help`)")
+        return
+    click.echo(
+        f"{'name':<16} {'fmt':<8} {'status':<14} "
+        f"{'srch':>5} {'join':>5} {'read':>6} "
+        f"{'softban':>7} {'cooldown_until':<20} proxy"
+    )
+    for r in rows:
+        click.echo(
+            f"{r['name']:<16} {r['format']:<8} {r['status']:<14} "
+            f"{r['searches_today']:>5} {r['channels_today']:>5} {r['messages_today']:>6} "
+            f"{r['soft_ban_count']:>7} "
+            f"{(r['cooldown_until'] or '-'):<20} "
+            f"{r['proxy_uri'] or 'none'}"
+        )
+
+
+@accounts.command("test")
+@click.option("--name", required=True, help="Имя аккаунта в пуле.")
+def accounts_test(name: str) -> None:
+    """Проверить, что аккаунт грузится, авторизован и видит свой профиль.
+
+    Берёт конфиг из БД, поднимает клиент через loader, печатает
+    `(@username, user_id)` и отключается. Полезно сразу после
+    `accounts add` чтобы убедиться, что tdata валидный и прокси работает.
+    """
+    from tgambling.accounts.loader import load_account_client
+
+    config = Config.load()
+    mgr = AccountManager(config.db_path)
+    rows = [r for r in mgr.list_accounts() if r["name"] == name]
+    if not rows:
+        raise click.ClickException(f"Account {name!r} not found in pool.")
+    row = rows[0]
+    cfg = AccountConfig(
+        name=row["name"],
+        format=AccountFormat(row["format"]),
+        session_path=Path(row["session_path"]),
+        proxy_uri=row["proxy_uri"],
+        proxy_change_url=row["proxy_change_url"],
+    )
+
+    async def _check() -> None:
+        client = await load_account_client(
+            cfg,
+            fallback_api_id=config.tg_api_id,
+            fallback_api_hash=config.tg_api_hash,
+        )
+        try:
+            me = await client.get_me()
+            click.echo(f"OK: @{getattr(me, 'username', None)} (id={me.id}, name={me.first_name!r})")
+        finally:
+            await client.disconnect()
+
+    asyncio.run(_check())
 
 
 if __name__ == "__main__":

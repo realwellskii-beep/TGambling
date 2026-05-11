@@ -13,6 +13,14 @@ dependencies = [
     "pyyaml>=6.0",
     "tldextract>=5.1",
     "click>=8.1",
+    # SOCKS5/HTTP proxy support for Telethon (per-account мобильные прокси).
+    "python-socks[asyncio]>=2.4",
+    # Конвертация tdata (Telegram Desktop) -> Telethon session с сохранением
+    # device-fingerprint и официального API ID. Без этого аккаунты с
+    # дефолтным "Telethon Python" device-info быстро улетают в soft-ban.
+    "opentele>=1.15",
+    # Для HTTP-recovery API мобильных прокси (iproxy.online / mobileproxy.space).
+    "aiohttp>=3.9",
 ]
 
 [project.optional-dependencies]
