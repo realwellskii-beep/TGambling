@@ -61,16 +61,25 @@ CREATE TABLE IF NOT EXISTS messages (
 CREATE INDEX IF NOT EXISTS idx_messages_channel ON messages(channel_id);
 
 CREATE TABLE IF NOT EXISTS extracted_urls (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    message_id  INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
-    url         TEXT    NOT NULL,
-    domain      TEXT    NOT NULL,
-    host        TEXT    NOT NULL,
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    message_id      INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    url             TEXT    NOT NULL,
+    domain          TEXT    NOT NULL,
+    host            TEXT    NOT NULL,
+    -- v0.1.4: shortlink-resolve. Заполняется командой `tgambling resolve`.
+    resolved_url      TEXT,
+    resolved_domain   TEXT,
+    resolved_host     TEXT,
+    resolved_status   TEXT,    -- ok | err_timeout | err_status | err_loop | err_other
+    resolved_at       TEXT,
+    resolve_attempts  INTEGER NOT NULL DEFAULT 0,
     UNIQUE (message_id, url)
 );
 
 CREATE INDEX IF NOT EXISTS idx_urls_domain ON extracted_urls(domain);
 CREATE INDEX IF NOT EXISTS idx_urls_host   ON extracted_urls(host);
+-- Индекс на resolved_domain создаётся в _apply_migrations, потому что
+-- на старых базах сама колонка появляется ALTER TABLE'ом.
 
 CREATE TABLE IF NOT EXISTS domains (
     domain          TEXT PRIMARY KEY,
@@ -95,6 +104,33 @@ def init_db(db_path: Path) -> None:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(db_path) as conn:
         conn.executescript(_SCHEMA)
+        _apply_migrations(conn)
+
+
+# Список (table, column, ddl-tail) для лёгких миграций без alembic.
+# CREATE TABLE IF NOT EXISTS уже не добавляет колонки, поэтому ALTER'имся
+# идемпотентно через PRAGMA table_info.
+_COLUMN_MIGRATIONS: tuple[tuple[str, str, str], ...] = (
+    ("extracted_urls", "resolved_url",     "TEXT"),
+    ("extracted_urls", "resolved_domain",  "TEXT"),
+    ("extracted_urls", "resolved_host",    "TEXT"),
+    ("extracted_urls", "resolved_status",  "TEXT"),
+    ("extracted_urls", "resolved_at",      "TEXT"),
+    ("extracted_urls", "resolve_attempts", "INTEGER NOT NULL DEFAULT 0"),
+)
+
+
+def _apply_migrations(conn: sqlite3.Connection) -> None:
+    """Добавить недостающие колонки в существующие таблицы (без alembic)."""
+    for table, column, ddl in _COLUMN_MIGRATIONS:
+        existing = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+        if column not in existing:
+            log.info("Migrating %s: add column %s %s", table, column, ddl)
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_urls_resolved_domain "
+        "ON extracted_urls(resolved_domain)"
+    )
 
 
 @contextmanager
@@ -228,6 +264,84 @@ def insert_urls(
                 (domain, now, now),
             )
     return inserted
+
+
+def pending_resolves(
+    conn: sqlite3.Connection,
+    *,
+    shortener_domains: Iterable[str],
+    limit: int,
+) -> list[sqlite3.Row]:
+    """Найти URL'ы, чей домен — сокращалка, и которые ещё не resolve'нуты.
+
+    Не блокируем по resolve_attempts здесь — это делает вызывающая сторона,
+    выбирая попытать снова или нет. Возвращаем уникальные URL (через DISTINCT
+    по url), потому что один и тот же bit.ly-линк может быть в N сообщений,
+    а размотать его надо один раз.
+    """
+    domains_list = list(shortener_domains)
+    if not domains_list:
+        return []
+    placeholders = ",".join(["?"] * len(domains_list))
+    return list(
+        conn.execute(
+            f"""
+            SELECT MIN(id) AS id, url, domain, MIN(resolve_attempts) AS attempts
+              FROM extracted_urls
+             WHERE domain IN ({placeholders})
+               AND resolved_url IS NULL
+             GROUP BY url
+             ORDER BY attempts ASC, id ASC
+             LIMIT ?
+            """,
+            (*domains_list, limit),
+        )
+    )
+
+
+def write_resolve_result(
+    conn: sqlite3.Connection,
+    *,
+    url: str,
+    status: str,
+    resolved_url: str | None,
+    resolved_domain: str | None,
+    resolved_host: str | None,
+) -> int:
+    """Записать результат resolve по всем строкам с этим URL.
+
+    Также обновляет таблицу `domains` — добавляет/инкрементирует mention_count
+    для нового resolved_domain (если он отличается от исходного и не None).
+    Возвращает количество обновлённых строк.
+    """
+    now = _now_iso()
+    cur = conn.execute(
+        """
+        UPDATE extracted_urls
+           SET resolved_url    = ?,
+               resolved_domain = ?,
+               resolved_host   = ?,
+               resolved_status = ?,
+               resolved_at     = ?,
+               resolve_attempts = resolve_attempts + 1
+         WHERE url = ?
+        """,
+        (resolved_url, resolved_domain, resolved_host, status, now, url),
+    )
+    if status == "ok" and resolved_domain:
+        # Обновляем агрегат domains. Сразу N строк могло matched url — это
+        # ровно N упоминаний нового домена, которые мы только что узнали.
+        conn.execute(
+            """
+            INSERT INTO domains (domain, first_seen_at, last_seen_at, mention_count)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(domain) DO UPDATE SET
+                last_seen_at  = excluded.last_seen_at,
+                mention_count = domains.mention_count + excluded.mention_count
+            """,
+            (resolved_domain, now, now, cur.rowcount),
+        )
+    return cur.rowcount
 
 
 def top_domains(conn: sqlite3.Connection, *, limit: int = 50) -> list[sqlite3.Row]:

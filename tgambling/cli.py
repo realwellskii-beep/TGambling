@@ -12,6 +12,7 @@ from tgambling.accounts.base import AccountConfig, AccountFormat
 from tgambling.accounts.manager import AccountManager
 from tgambling.config import Config
 from tgambling.pipeline import run_crawl_sync
+from tgambling.resolve.runner import run_resolve
 from tgambling.storage import channels_overview, connect, init_db, top_domains
 
 
@@ -43,6 +44,72 @@ def crawl(mode: str, fixture: Path | None) -> None:
     click.echo(f"channels scraped:   {stats.channels_scraped}")
     click.echo(f"messages ingested:  {stats.messages_ingested}")
     click.echo(f"urls extracted:     {stats.urls_extracted}")
+
+
+@cli.command()
+@click.option("--limit", type=int, default=200, show_default=True, help="Сколько URL за запуск.")
+@click.option("--concurrency", type=int, default=5, show_default=True)
+@click.option(
+    "--timeout",
+    type=float,
+    default=10.0,
+    show_default=True,
+    help="Таймаут на один редирект-хоп, сек.",
+)
+@click.option(
+    "--max-hops",
+    type=int,
+    default=5,
+    show_default=True,
+    help="Сколько последовательных редиректов разматывать.",
+)
+@click.option(
+    "--use-pool-proxies/--no-pool-proxies",
+    default=True,
+    show_default=True,
+    help="Брать прокси случайно из активных аккаунтов пула.",
+)
+def resolve(
+    limit: int,
+    concurrency: int,
+    timeout: float,
+    max_hops: int,
+    use_pool_proxies: bool,
+) -> None:
+    """Размотать сокращалки (bit.ly, clck.ru, …) до финального домена."""
+    config = Config.load()
+    proxies: list[str] = []
+    if use_pool_proxies:
+        init_db(config.db_path)
+        with connect(config.db_path) as conn:
+            rows = conn.execute(
+                "SELECT proxy_uri FROM accounts "
+                "WHERE status='active' AND proxy_uri IS NOT NULL"
+            ).fetchall()
+        proxies = [r[0] for r in rows]
+        click.echo(f"Using {len(proxies)} pool proxies for resolve.")
+
+    stats = asyncio.run(
+        run_resolve(
+            db_path=config.db_path,
+            proxies=proxies or None,
+            limit=limit,
+            concurrency=concurrency,
+            timeout_sec=timeout,
+            max_hops=max_hops,
+        )
+    )
+    click.echo("--- resolve complete ---")
+    click.echo(f"fetched:       {stats.fetched}")
+    click.echo(f"ok:            {stats.ok}")
+    click.echo(f"err_timeout:   {stats.err_timeout}")
+    click.echo(f"err_status:    {stats.err_status}")
+    click.echo(f"err_loop:      {stats.err_loop}")
+    click.echo(f"err_other:     {stats.err_other}")
+    click.echo(f"new_domains:   {len(stats.new_domains)}")
+    if stats.new_domains:
+        for d in sorted(stats.new_domains):
+            click.echo(f"  + {d}")
 
 
 @cli.command()
