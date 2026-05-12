@@ -36,7 +36,31 @@ from telethon.errors import (
     UsernameInvalidError,
 )
 from telethon.tl.functions.contacts import SearchRequest
-from telethon.tl.types import Channel
+from telethon.tl.types import (
+    Channel,
+    InputPeerChannel,
+    KeyboardButtonUrl,
+    MessageEntityTextUrl,
+    MessageEntityUrl,
+    MessageMediaWebPage,
+)
+
+# Эти типы появились в новых версиях телеграма (frozen / deactivated-ban).
+# Импортируем мягко — если в установленной версии Telethon нет — будет
+# просто меньше специализированных кейсов, общий `except Exception` ловит.
+try:
+    from telethon.errors import (  # type: ignore[attr-defined]
+        FrozenMethodInvalidError,
+    )
+except ImportError:  # pragma: no cover
+    FrozenMethodInvalidError = None  # type: ignore[assignment]
+
+try:
+    from telethon.errors import (  # type: ignore[attr-defined]
+        UserDeactivatedBanError,
+    )
+except ImportError:  # pragma: no cover
+    UserDeactivatedBanError = None  # type: ignore[assignment]
 
 from tgambling.accounts.base import AccountConfig, NoAccountsAvailable
 from tgambling.accounts.loader import load_account_client
@@ -44,6 +68,55 @@ from tgambling.accounts.manager import AccountManager
 from tgambling.discovery.base import DiscoveredChannel, DiscoveredMessage
 
 log = logging.getLogger(__name__)
+
+
+def _collect_extra_urls(msg) -> list[str]:
+    """Достать URL'ы из структурированных полей сообщения.
+
+    Самый ценный источник для казино-каналов — inline-кнопки и веб-превью,
+    потому что бот часто пишет «Играть» в текстовой кнопке без URL в самом
+    тексте сообщения. Также вытаскиваем `MessageEntityTextUrl` — это
+    кликабельные ссылки с alias-текстом (т.е. URL "под" словом).
+    """
+    urls: list[str] = []
+
+    entities = getattr(msg, "entities", None) or []
+    text = msg.message or ""
+    for ent in entities:
+        if isinstance(ent, MessageEntityTextUrl):
+            if ent.url:
+                urls.append(ent.url)
+        elif isinstance(ent, MessageEntityUrl):
+            # URL уже в тексте — extract_urls(text) его и так найдёт,
+            # но повторим явно: вдруг текст содержит markdown-обфускацию.
+            try:
+                urls.append(text[ent.offset : ent.offset + ent.length])
+            except Exception:  # noqa: BLE001 — graceful если сместилось
+                pass
+
+    media = getattr(msg, "media", None)
+    if isinstance(media, MessageMediaWebPage):
+        wp = getattr(media, "webpage", None)
+        wp_url = getattr(wp, "url", None) if wp else None
+        if wp_url:
+            urls.append(wp_url)
+
+    # `msg.buttons` — 2D-список InlineKeyboardButton'ов (или None).
+    buttons = getattr(msg, "buttons", None)
+    if buttons:
+        for row in buttons:
+            for btn in row:
+                # Telethon оборачивает в MessageButton — внутри есть .button
+                # с реальным TL-типом. Достаём url атрибутом мягко.
+                inner = getattr(btn, "button", None)
+                if isinstance(inner, KeyboardButtonUrl) and inner.url:
+                    urls.append(inner.url)
+                else:
+                    url_attr = getattr(btn, "url", None)
+                    if url_attr:
+                        urls.append(url_attr)
+
+    return urls
 
 
 class TelethonDiscovery:
@@ -114,6 +187,18 @@ class TelethonDiscovery:
             await self._account_mgr.mark_banned(account.name, str(e))
             return []
         except Exception as e:
+            # FrozenMethodInvalidError / UserDeactivatedBanError на старых
+            # версиях Telethon приходят без отдельного класса — ловим по имени.
+            ename = type(e).__name__
+            if ename in {"FrozenMethodInvalidError", "UserFrozenError"}:
+                # Аккаунт «заморожен» — конкретные методы (Search) недоступны.
+                # На read-only пуле это эквивалент soft-ban'а: cooldown + счётчик.
+                log.warning("Account %r frozen on search: %s", account.name, e)
+                await self._account_mgr.mark_peer_flood(account.name)
+                return []
+            if ename in {"UserDeactivatedBanError", "SessionRevokedError"}:
+                await self._account_mgr.mark_banned(account.name, ename)
+                return []
             log.error("Search failed for %r via %s: %s", query, account.name, e)
             return []
 
@@ -134,6 +219,7 @@ class TelethonDiscovery:
                     title=getattr(entity, "title", None),
                     about=None,  # full-info — отдельный запрос, делается лениво
                     participants=getattr(entity, "participants_count", None),
+                    access_hash=getattr(entity, "access_hash", None),
                 )
             )
 
@@ -156,7 +242,20 @@ class TelethonDiscovery:
             log.error("Failed to load account %r: %s", account.name, e)
             return
 
-        target = channel.username or channel.tg_id
+        # Для каналов с username — резолвится строкой. Для безымянных нужен
+        # InputPeerChannel(id, access_hash), иначе у клиента, который не делал
+        # search этого канала, нет entity-кеша → "Could not find input entity".
+        if channel.username:
+            target = channel.username
+        elif channel.access_hash is not None:
+            target = InputPeerChannel(channel.tg_id, channel.access_hash)
+        else:
+            log.warning(
+                "Skipping channel id=%s without username and access_hash "
+                "(не можем resolve через другой аккаунт)",
+                channel.tg_id,
+            )
+            return
         n_read = 0
         try:
             async for msg in client.iter_messages(target, limit=limit):
@@ -165,11 +264,13 @@ class TelethonDiscovery:
                     fwd_from = (
                         str(msg.fwd_from.from_id) if msg.fwd_from.from_id else None
                     )
+                extra_urls = _collect_extra_urls(msg)
                 yield DiscoveredMessage(
                     tg_msg_id=int(msg.id),
                     posted_at=msg.date,
                     text=msg.message,
                     fwd_from=fwd_from,
+                    extra_urls=tuple(extra_urls),
                 )
                 n_read += 1
         except FloodWaitError as e:
@@ -186,7 +287,14 @@ class TelethonDiscovery:
         except (ChannelPrivateError, UsernameInvalidError) as e:
             log.warning("Cannot read channel %r: %s", target, e)
         except Exception as e:
-            log.error("Unexpected error reading %r: %s", target, e)
+            ename = type(e).__name__
+            if ename in {"FrozenMethodInvalidError", "UserFrozenError"}:
+                log.warning("Account %r frozen on read %r: %s", account.name, target, e)
+                await self._account_mgr.mark_peer_flood(account.name)
+            elif ename in {"UserDeactivatedBanError", "SessionRevokedError"}:
+                await self._account_mgr.mark_banned(account.name, ename)
+            else:
+                log.error("Unexpected error reading %r: %s", target, e)
         finally:
             if n_read > 0:
                 # Считаем как 1 операцию «чтения канала», не за каждое сообщение

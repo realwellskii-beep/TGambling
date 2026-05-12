@@ -127,7 +127,12 @@ async def _scrape_channel(
     n_messages = 0
     n_urls = 0
     async for msg in source.fetch_messages(channel, limit=config.messages_per_channel):
-        urls = extract_urls(msg.text)
+        # Объединяем плоский текст и структурированные URL (кнопки, веб-превью,
+        # MessageEntityTextUrl). На казино-каналах последние — основной источник.
+        combined = msg.text or ""
+        if msg.extra_urls:
+            combined = combined + " " + " ".join(msg.extra_urls)
+        urls = extract_urls(combined)
         with connect(config.db_path) as conn:
             local_msg_id = insert_message(
                 conn,
