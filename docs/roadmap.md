@@ -2,7 +2,7 @@
 
 Поэтапное наращивание функционала поверх MVP.
 
-## v0.1 — MVP (this commit)
+## v0.1 — MVP
 
 - [x] Telethon discovery (глобальный поиск + чтение каналов).
 - [x] URL extraction из текста сообщений.
@@ -11,22 +11,51 @@
 - [x] Offline-fixture-режим для тестов и демо.
 - [x] Базовые pytest-тесты.
 
-## v0.2 — Альтернативные discovery-источники
+## v0.1.1 — Anti-ban механика
+
+- [x] Пул аккаунтов с round-robin, persistent cooldown в SQLite.
+- [x] tdata-loader через `opentele` (сохраняет device-fingerprint).
+- [x] Per-account SOCKS5/HTTP-прокси (через `python-socks`).
+- [x] Обработка FloodWait/PeerFlood/Frozen/AuthKey — soft-ban → cooldown, hard-ban → BANNED.
+- [x] Суточные квоты search/join/read на аккаунт.
+
+## v0.1.2-3 — Полнота извлечения URL
+
+- [x] Static residential ISP-прокси (рекомендация) вместо моб с ротацией.
+- [x] Extract URL из inline-кнопок (KeyboardButtonUrl) и MessageEntityTextUrl — главный источник на казино-каналах.
+- [x] Поддержка InputPeerChannel для безымянных каналов (entity-cache cross-account).
+
+## v0.1.4 — Shortlink resolver
+
+- [x] HEAD-resolve цепочек редиректов через aiohttp (с прокси пула).
+- [x] Хранение цепочки `hops` — каждый промежуточный mirror-домен учитывается.
+- [x] Поддержка bit.ly, clck.ru, lkhq.cc, gra.ph, rebrand.ly, short.gy и 15+ других.
+- [x] Известное ограничение: short.gy / rebrand.ly блокируют датацентр-IP с 403.
+
+## v0.2.0 — CT-logs discovery
+
+- [x] crt.sh поллер по 18 брендовым keyword'ам.
+- [x] Парсинг CN + SAN'ов, фильтр по keyword'у, dedupe через UNIQUE на crt_sh_id.
+- [x] Retry на 502/503/504 (crt.sh регулярно overload'ится).
+- [x] Хранение в ct_certificates / ct_domains + bump в общий `domains`.
+- Реальный охват: 254 unique domains (90 TG + 160 CT, overlap = 0).
+
+## v0.2.x — Что осталось от v0.2 плана
 
 - [ ] **TGStat API клиент.** Search-запросы по seed-брендам, нормализация в наш `DiscoveredChannel`. Расширяет охват с десятков до тысяч каналов на запрос.
 - [ ] **Lyzem.com скрейпер** (резерв; бесплатно).
 - [ ] **Дедупликация между источниками** (один и тот же канал из разных source'ов).
 - [ ] **Source weighting:** канал, найденный N источниками, получает больший приоритет в очереди review.
 
-## v0.3 — Domain-side discovery
+## v0.3 — Domain-side discovery (продолжение)
 
 - [ ] **RKN ingester** — ежедневная загрузка `vigruzki.rkn.gov.ru`-дампа. Используется как seed-корпус и для daily-delta.
-- [ ] **CT-log стримлер** (crt.sh / Censys). Фильтр по casino-regex. Каждый новый домен → reverse-lookup в БД сообщений: «упоминался ли он?». Если да — связка готова без краулинга.
 - [ ] **Forward/mention граф каналов** — извлечение `fwd_from`, `@mention`, `t.me/+...` из сообщений → расширение списка кандидатов.
+- [ ] **CT-incremental streaming** через `id > MAX(crt_sh_id)` — переход от batch-pull'а к near-realtime.
 
 ## v0.4 — Glubinniy анализ URL и landing-page
 
-- [ ] **Resolver редиректов** — HEAD + headless Chrome (с лимитом ≤5 hops, sandbox), разворачивает shortlinks (bit.ly, cutt.ly, vk.cc), JS-редиректы и параметризованные ссылки.
+- [ ] **Headless-resolver** — Playwright для shortlinks, заблокированных Cloudflare (short.gy, rebrand.ly).
 - [ ] **Page fingerprinter:**
   - favicon hash (mmh3 / DHash),
   - SSL SAN-лист (через `openssl s_client` или CT-log lookup),

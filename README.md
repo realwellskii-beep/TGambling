@@ -12,7 +12,7 @@
 - **Scrape** последних N сообщений каждого найденного канала.
 - **URL extraction** — регулярки по http(s)-ссылкам и голым доменам, плюс `tldextract` для устойчивости к экзотическим TLD (`.bet`, `.casino`, `.top`, `.click`, `.xyz`, …).
 - **Storage** — SQLite (один файл) с нормализованной схемой `channels / messages / extracted_urls / domains`.
-- **CLI** — `tgambling crawl`, `tgambling channels`, `tgambling domains`.
+- **CLI** — `tgambling crawl`, `tgambling resolve`, `tgambling ct-poll`, `tgambling channels`, `tgambling domains`.
 - **Offline-режим** на фикстурах — pipeline можно гонять без TG-сессии (полезно для тестов и демонстраций).
 
 ## Чего пока нет (см. roadmap)
@@ -107,6 +107,8 @@ Pipeline пройдёт по всем `brand × query` из `data/seed_brands.ym
 ```bash
 tgambling channels                  # сводка по найденным каналам
 tgambling domains --limit 100       # топ доменов по упоминаниям
+tgambling resolve --limit 200       # размотать bit.ly/clck.ru/... до финального домена
+tgambling ct-poll                   # пуллим crt.sh по 18 брендовым keyword'ам
 
 sqlite3 data/runtime/tgambling.db   # любые произвольные SQL-запросы
 ```
