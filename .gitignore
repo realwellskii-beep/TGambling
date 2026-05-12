@@ -47,3 +47,5 @@ data/output/
 *.log
 logs/
 data/seed_brands_test.yml
+# Сами выгрузки не коммитим — они генерируются из БД `tgambling export`.
+data/exports/

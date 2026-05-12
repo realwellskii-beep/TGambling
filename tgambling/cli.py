@@ -13,6 +13,7 @@ from tgambling.accounts.manager import AccountManager
 from tgambling.config import Config
 from tgambling.discovery.ct_logs import DEFAULT_KEYWORDS
 from tgambling.discovery.ct_runner import run_ct_poll
+from tgambling.export import collect_export_rows, summary_stats, write_csv
 from tgambling.pipeline import run_crawl_sync
 from tgambling.resolve.runner import run_resolve
 from tgambling.storage import channels_overview, connect, init_db, top_domains
@@ -161,6 +162,36 @@ def ct_poll(keywords: tuple[str, ...], delay: float, timeout: float) -> None:
         click.echo("--- new domains ---")
         for d in sorted(stats.new_domains):
             click.echo(f"  + {d}")
+
+
+@cli.command()
+@click.option(
+    "--out",
+    type=click.Path(dir_okay=False, writable=True),
+    default="data/exports/casino_domains.csv",
+    show_default=True,
+    help="Куда писать CSV.",
+)
+def export(out: str) -> None:
+    """Экспортировать накопленный корпус доменов в CSV.
+
+    Поля: domain, brand_hint, sources (tg+tg_resolved+ct), mention_count,
+    ct_keyword, first_resolved_url, first_seen_at, last_seen_at.
+    """
+    config = Config.load()
+    init_db(config.db_path)
+    out_path = Path(out)
+    with connect(config.db_path) as conn:
+        rows = collect_export_rows(conn)
+    write_csv(rows, out_path)
+    stats = summary_stats(rows)
+    click.echo(f"Exported {stats['total']} domains → {out_path}")
+    click.echo("--- by source ---")
+    for src, n in sorted(stats["by_source"].items(), key=lambda x: (-x[1], x[0])):  # type: ignore[arg-type, union-attr]
+        click.echo(f"  {n:>4}  {src}")
+    click.echo("--- by brand_hint ---")
+    for brand, n in sorted(stats["by_brand"].items(), key=lambda x: (-x[1], x[0])):  # type: ignore[arg-type, union-attr]
+        click.echo(f"  {n:>4}  {brand}")
 
 
 @cli.command()
