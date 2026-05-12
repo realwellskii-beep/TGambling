@@ -83,7 +83,11 @@
 - **Формат `.session`** (Telethon) — открывается напрямую, но с принудительным правдоподобным device-info (iPhone/Android, ru-локаль). Слабее tdata по anti-fraud-скору.
 - **Формат session_json** (Pyrogram) — пока не поддерживается, добавим если появятся такие аккаунты.
 
-Каждый аккаунт сидит за **своим мобильным прокси** (1 SIM = 1 порт = 1 аккаунт). Авторотация IP — на стороне провайдера (`iproxy.online` / `mobileproxy.space`). На soft-ban'е дёргаем HTTP-эндпоинт «сменить IP сейчас» через `proxy_change_url`.
+Каждый аккаунт сидит за **своим закреплённым residential ISP-прокси** (1 IP = 1 аккаунт, никакой ротации). Это самый «человеческий» вариант: реальный пользователь Telegram живёт по одному адресу и не меняет IP, поэтому static residential выглядит для anti-fraud-моделей TG как обычный пользователь.
+
+Конкретные провайдеры — см. README, секция «Какие прокси брать». TL;DR: IPRoyal Static Residential ISP, ~$1.80/IP/мес, 10 IP ≈ $18/мес на 10 аккаунтов.
+
+**Мобильные прокси с авторотацией** (iproxy.online / mobileproxy.space) теоретически поддержаны: достаточно при `accounts add` указать `--proxy-change-url`, и `AccountManager.mark_peer_flood()` будет дополнительно дёргать смену IP через HTTP-API провайдера. Но для read-only сценария это **избыточно** — реальный пользователь не меняет IP каждые 30 минут, и для anti-fraud это скорее красный флаг. Используем мобильные только если планируется массовый join каналов (>50/день).
 
 ### Состояние пула — в SQLite
 
@@ -115,7 +119,7 @@
 |---|---|
 | `FloodWaitError(seconds<60)` | sleep на `e.seconds + 1`, аккаунт остаётся active. Это норма rate-limiting. |
 | `FloodWaitError(seconds≥60)` | `status=cooldown`, `cooldown_until = now+e.seconds`. Следующий запрос — другой аккаунт. |
-| `PeerFloodError` | soft-ban за «спам-поведение». `cooldown=1ч` + `force_rotate_ip` (если есть URL). Инкремент `soft_ban_count`. На 3-м — `BANNED`. |
+| `PeerFloodError` | soft-ban за «спам-поведение». `cooldown=6ч`; если `proxy_change_url` задан — дополнительно `force_rotate_ip`. Инкремент `soft_ban_count`. На 3-м подряд — `BANNED`. |
 | `SlowModeWaitError` | log + skip канала. На сам аккаунт не влияет. |
 | `AuthKeyError` / `UserDeactivatedError` | терминальный `BANNED`. |
 | `ChannelPrivateError` / `UsernameInvalidError` | log + skip конкретного канала. На аккаунт не влияет. |

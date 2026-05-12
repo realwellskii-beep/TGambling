@@ -120,7 +120,11 @@ def accounts() -> None:
 @click.option(
     "--proxy-change-url",
     default=None,
-    help="HTTP-эндпоинт мобильного прокси для смены IP при PeerFloodError.",
+    help=(
+        "Опционально: HTTP-эндпоинт мобильного прокси (iproxy.online / "
+        "mobileproxy.space) для смены IP при PeerFloodError. Для static "
+        "residential прокси НЕ нужно — IP закреплён за аккаунтом."
+    ),
 )
 @click.option("--daily-searches", type=int, default=150, show_default=True)
 @click.option("--daily-channels", type=int, default=100, show_default=True)

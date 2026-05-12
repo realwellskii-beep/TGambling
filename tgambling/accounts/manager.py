@@ -80,8 +80,14 @@ CREATE TABLE IF NOT EXISTS accounts (
 
 # Лимит soft-ban'ов, после которого аккаунт уходит в BANNED.
 SOFT_BAN_LIMIT = 3
-# Cooldown для PeerFloodError (soft-ban за спам).
-PEER_FLOOD_COOLDOWN_SEC = 3600
+# Cooldown для PeerFloodError (soft-ban за «спам-поведение»).
+#
+# Дефолт — 6 часов. Рассчитан на сценарий static-residential прокси,
+# где IP закреплён за аккаунтом и сменить его нельзя — поэтому надо
+# дать TG время «забыть» инцидент. Если аккаунт сидит за мобильным
+# прокси с `proxy_change_url`, реальный простой обычно короче, потому
+# что мы дёргаем смену IP сразу и спим оставшийся cooldown «за компанию».
+PEER_FLOOD_COOLDOWN_SEC = 6 * 3600
 # Порог: FloodWaitError со временем больше этого → cooldown, иначе sleep-в-месте.
 FLOOD_WAIT_TO_COOLDOWN_SEC = 60
 
@@ -254,9 +260,11 @@ class AccountManager:
 
         Действия:
         - инкрементируем soft_ban_count;
-        - если есть proxy_change_url и rotate_ip=True — дёргаем смену IP;
-        - cooldown на 1 час;
-        - на 3-м soft-ban'е → BANNED.
+        - если ЕСТЬ proxy_change_url и rotate_ip=True — дёргаем смену IP
+          (релевантно для мобильных прокси; для static residential поле
+          обычно None и шаг пропускается);
+        - cooldown на PEER_FLOOD_COOLDOWN_SEC (6 часов по умолчанию);
+        - на SOFT_BAN_LIMIT'ом soft-ban'е → BANNED.
         """
         with _connect(self._db_path) as conn:
             row = conn.execute(

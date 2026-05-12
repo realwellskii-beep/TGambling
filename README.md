@@ -58,21 +58,22 @@ tgambling domains
 
 Должно вывести 2 канала из `data/fixtures/sample_messages.json` и 4 «казино-домена».
 
-**Боевой режим (требует tdata-аккаунты + мобильные прокси):**
+**Боевой режим (требует tdata-аккаунты + по одному static residential ISP-прокси на аккаунт):**
 
 ```bash
 # 1) Положите папки tdata в accounts/<name>/tdata/<files...>
 # 2) Зарегистрируйте каждый аккаунт в пуле:
 tgambling accounts add --name acc01 \
     --tdata accounts/acc01/tdata \
-    --proxy socks5://user:pass@proxy.iproxy.online:7001 \
-    --proxy-change-url 'https://api.iproxy.online/v1/changeIP?key=YOUR_KEY&portId=PORT_ID'
+    --proxy 'socks5://USER:PASS@residential.iproxy.io:12321'
+# (proxy-change-url НЕ задаём — у static residential IP закреплён за нами,
+#  ротация не нужна и скорее настораживает anti-fraud.)
 
 # 3) Проверьте, что аккаунт авторизован:
 tgambling accounts test --name acc01
 # OK: @username (id=12345678, name='...')
 
-# 4) Поехали:
+# 4) Повторите для остальных 9 аккаунтов, затем:
 tgambling crawl --mode telethon
 ```
 
@@ -84,12 +85,22 @@ Pipeline пройдёт по всем `brand × query` из `data/seed_brands.ym
 
 - **Пул аккаунтов** с round-robin выбором (`tgambling accounts list`).
 - **tdata-loader через opentele** с флагом `UseCurrentSession` — сохраняет device-fingerprint живого Telegram Desktop, что критично для anti-fraud.
-- **Per-account SOCKS5-прокси** (Telethon native).
+- **Static residential SOCKS5-прокси per-account** (1 аккаунт = 1 закреплённый ISP-IP, никакой ротации; именно так живёт настоящий пользователь TG).
 - **Суточные квоты:** `daily_searches=150`, `daily_channels=100`, `daily_messages=5000` на аккаунт; сбрасываются на UTC-полночь.
 - **FloodWaitError:** короткий (<60с) — `sleep` в месте; длинный — аккаунт уходит в cooldown до `now+e.seconds`.
-- **PeerFloodError:** soft-ban за «спам-поведение»; cooldown 1 час + если задан `proxy_change_url`, дёргаем HTTP-API провайдера для смены IP. 3 PeerFlood'а подряд → BANNED.
+- **PeerFloodError:** soft-ban за «спам-поведение»; cooldown 6 часов; 3 PeerFlood'а подряд → BANNED. На мобильных прокси с `--proxy-change-url` дополнительно дёргается HTTP-API смены IP (не нужно для static residential).
 - **AuthKeyError / UserDeactivatedError:** терминальный BANNED, аккаунт больше не выбирается.
 - **Persistence**: всё состояние пула в SQLite (`accounts` table), переживает рестарты — без этого можно сразу влететь в hard-ban.
+
+#### Какие прокси брать
+
+Рекомендация по умолчанию — **static residential ISP**, по одному IP на аккаунт. Конкретные провайдеры:
+
+- **IPRoyal Static Residential ISP** — ~$1.80/IP/мес, минимум 1 IP, есть RU/CIS-пул (МТС/Билайн/Ростелеком ASN). Top pick по соотношению цена/качество.
+- **Oxylabs ISP Proxies** — ~$1.60/IP/мес, но минимум 100 IP подписка. Имеет смысл от 50+ аккаунтов.
+- **Proxyseller** — ~250 ₽/IP/мес, оплата ₽ напрямую, RU/CIS-фокус. Альтернатива если IPRoyal по карте не получается оплатить.
+
+Мобильные прокси с авторотацией (`iproxy.online`, `mobileproxy.space`) для read-only сценария **избыточны** — реальный пользователь не меняет IP каждые 30 минут, и для anti-fraud это скорее красный флаг, чем камуфляж. Используйте мобильные только если планируете массовый join каналов (>50/день на аккаунт).
 
 ### 4. Посмотреть результат
 
