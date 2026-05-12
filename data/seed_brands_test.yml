@@ -1,0 +1,8 @@
+# Тестовый seed-файл — только 3 топ-бренда, 1 запрос на каждый.
+brands:
+  - name: 1xbet
+    queries: ["1xbet зеркало"]
+  - name: 1win
+    queries: ["1win зеркало"]
+  - name: vavada
+    queries: ["vavada зеркало"]

@@ -17,14 +17,17 @@ from pathlib import Path
 import aiohttp
 
 from tgambling.resolve.shortlink import (
+    INTERMEDIATE_DOMAINS,
     SHORTENER_DOMAINS,
     ResolveResult,
+    _split_host_domain,
     resolve_url,
 )
 from tgambling.storage import (
     connect,
     init_db,
     pending_resolves,
+    record_domain_seen,
     write_resolve_result,
 )
 
@@ -143,32 +146,44 @@ async def _resolve_one(
             )
 
     stats.record(result)
-    # Не пишем resolved_domain, если он == исходный домен сокращалки и
-    # status != "ok" — это значит, что мы вообще не сдвинулись с места.
-    is_unchanged = (
-        result.status != "ok"
-        and result.final_domain == row["domain"]
-    )
+
+    # Если на финальный URL нас не сдвинуло (final_domain == исходная
+    # сокращалка), резолва фактически не было — не пишем поля.
+    moved = result.final_domain and result.final_domain != row["domain"]
+    # Собираем все «интересные» домены из hops (промежуточные mirror'ы
+    # казино). Даже err_status / err_loop часто оставляют последовательность
+    # mirror-доменов, на которые мы успели редиректнуться до сбоя.
+    hop_domains: set[str] = set()
+    for hop_url in result.hops:
+        _, hop_dom = _split_host_domain(hop_url)
+        if not hop_dom:
+            continue
+        if hop_dom in SHORTENER_DOMAINS:
+            continue
+        if hop_dom in INTERMEDIATE_DOMAINS:
+            continue
+        hop_domains.add(hop_dom)
+    if result.final_domain and moved:
+        hop_domains.add(result.final_domain)
+
     with connect(db_path) as conn:
         write_resolve_result(
             conn,
             url=url,
             status=result.status,
-            resolved_url=result.final_url if result.status == "ok" else None,
-            resolved_domain=(
-                result.final_domain
-                if result.status == "ok" and not is_unchanged
-                else None
-            ),
-            resolved_host=(
-                result.final_host
-                if result.status == "ok" and not is_unchanged
-                else None
-            ),
+            resolved_url=result.final_url if moved else None,
+            resolved_domain=result.final_domain if moved else None,
+            resolved_host=result.final_host if moved else None,
         )
+        # Все промежуточные домены — кандидаты на mirror казино. Считаем их
+        # с +1 mention (одно упоминание ≈ одно открытие через эту цепочку).
+        for d in hop_domains:
+            record_domain_seen(conn, domain=d)
+            stats.new_domains.add(d)
     log.info(
-        "  %s [%s] -> %s",
+        "  %s [%s] hops=%d, domains=%s",
         url[:60],
         result.status,
-        (result.final_domain or "?") if result.status == "ok" else "",
+        len(result.hops),
+        ", ".join(sorted(hop_domains)) or "-",
     )

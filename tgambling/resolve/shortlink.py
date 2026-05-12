@@ -29,8 +29,27 @@ from yarl import URL
 log = logging.getLogger(__name__)
 
 
-# Реестр распространённых сокращалок. Сюда же кидаем casino-нативные
-# сокращалки, которые увидим в крае.
+# Промежуточные домены, которые часто встречаются в цепочках редиректа
+# (трекинг / safe-browsing / редирект-прокси), но сами не являются казино-
+# зеркалом. Если они попадаются среди hops, не учитываем их как «открытие».
+INTERMEDIATE_DOMAINS: frozenset[str] = frozenset(
+    {
+        "yandex.ru",      # sba.yandex.ru / safebrowsing
+        "google.com",
+        "googleusercontent.com",
+        "facebook.com",
+        "doubleclick.net",
+        "googleadservices.com",
+        "appsflyer.com",
+        "branch.io",
+        "onelink.me",     # AppsFlyer
+        "bnc.lt",         # Branch
+        "go.link",        # Google Dynamic Links / Branch
+        "deeplink.me",
+    }
+)
+
+
 SHORTENER_DOMAINS: frozenset[str] = frozenset(
     {
         # Generic
@@ -47,6 +66,10 @@ SHORTENER_DOMAINS: frozenset[str] = frozenset(
         "shorturl.at",
         "shrturi.com",
         "s.id",
+        "short.gy",
+        "shorten.world",
+        "sft.url",
+        "tiny.cc",
         # RU/CIS
         "clck.ru",       # Yandex
         "vk.cc",

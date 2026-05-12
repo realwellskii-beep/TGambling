@@ -299,6 +299,32 @@ def pending_resolves(
     )
 
 
+def record_domain_seen(
+    conn: sqlite3.Connection,
+    *,
+    domain: str,
+    increment: int = 1,
+) -> None:
+    """Зарегистрировать упоминание домена в `domains` (idempotent).
+
+    Используется для casino-mirror'ов, открытых в hops при resolve'е
+    (промежуточные редиректы — каждый из них кандидат на mirror-домен).
+    """
+    if not domain:
+        return
+    now = _now_iso()
+    conn.execute(
+        """
+        INSERT INTO domains (domain, first_seen_at, last_seen_at, mention_count)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(domain) DO UPDATE SET
+            last_seen_at  = excluded.last_seen_at,
+            mention_count = domains.mention_count + excluded.mention_count
+        """,
+        (domain, now, now, increment),
+    )
+
+
 def write_resolve_result(
     conn: sqlite3.Connection,
     *,
@@ -310,9 +336,11 @@ def write_resolve_result(
 ) -> int:
     """Записать результат resolve по всем строкам с этим URL.
 
-    Также обновляет таблицу `domains` — добавляет/инкрементирует mention_count
-    для нового resolved_domain (если он отличается от исходного и не None).
-    Возвращает количество обновлённых строк.
+    Возвращает количество обновлённых строк (= число extracted_urls с этим
+    URL, обычно ≥1, если один shortlink упоминался в N сообщениях).
+
+    Обновление таблицы `domains` происходит отдельно через
+    record_domain_seen (вызывающий учитывает и промежуточные hops).
     """
     now = _now_iso()
     cur = conn.execute(
@@ -328,19 +356,6 @@ def write_resolve_result(
         """,
         (resolved_url, resolved_domain, resolved_host, status, now, url),
     )
-    if status == "ok" and resolved_domain:
-        # Обновляем агрегат domains. Сразу N строк могло matched url — это
-        # ровно N упоминаний нового домена, которые мы только что узнали.
-        conn.execute(
-            """
-            INSERT INTO domains (domain, first_seen_at, last_seen_at, mention_count)
-            VALUES (?, ?, ?, ?)
-            ON CONFLICT(domain) DO UPDATE SET
-                last_seen_at  = excluded.last_seen_at,
-                mention_count = domains.mention_count + excluded.mention_count
-            """,
-            (resolved_domain, now, now, cur.rowcount),
-        )
     return cur.rowcount
 
 
