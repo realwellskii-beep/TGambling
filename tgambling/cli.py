@@ -11,6 +11,8 @@ import click
 from tgambling.accounts.base import AccountConfig, AccountFormat
 from tgambling.accounts.manager import AccountManager
 from tgambling.config import Config
+from tgambling.discovery.ct_logs import DEFAULT_KEYWORDS
+from tgambling.discovery.ct_runner import run_ct_poll
 from tgambling.pipeline import run_crawl_sync
 from tgambling.resolve.runner import run_resolve
 from tgambling.storage import channels_overview, connect, init_db, top_domains
@@ -108,6 +110,55 @@ def resolve(
     click.echo(f"err_other:     {stats.err_other}")
     click.echo(f"new_domains:   {len(stats.new_domains)}")
     if stats.new_domains:
+        for d in sorted(stats.new_domains):
+            click.echo(f"  + {d}")
+
+
+@cli.command("ct-poll")
+@click.option(
+    "--keyword",
+    "-k",
+    "keywords",
+    multiple=True,
+    help=(
+        "Брендовый keyword (LIKE %KEYWORD% на crt.sh). Можно несколько; "
+        "по умолчанию — встроенный список из 17 брендов."
+    ),
+)
+@click.option(
+    "--delay",
+    type=float,
+    default=2.0,
+    show_default=True,
+    help="Пауза между запросами к crt.sh, сек (вежливое ограничение).",
+)
+@click.option(
+    "--timeout",
+    type=float,
+    default=60.0,
+    show_default=True,
+    help="Таймаут на один HTTP-запрос к crt.sh, сек.",
+)
+def ct_poll(keywords: tuple[str, ...], delay: float, timeout: float) -> None:
+    """Спулить crt.sh — новые SSL-сертификаты по казино-keyword'ам."""
+    config = Config.load()
+    kws = list(keywords) if keywords else list(DEFAULT_KEYWORDS)
+    click.echo(f"Polling crt.sh for {len(kws)} keywords: {', '.join(kws)}")
+    stats = asyncio.run(
+        run_ct_poll(
+            db_path=config.db_path,
+            keywords=kws,
+            delay_between_sec=delay,
+            timeout_sec=timeout,
+        )
+    )
+    click.echo("--- ct-poll complete ---")
+    click.echo(f"keywords queried:  {stats.keywords}")
+    click.echo(f"certificates seen: {stats.certs_total}")
+    click.echo(f"certificates new:  {stats.certs_new}")
+    click.echo(f"domains new:       {stats.domains_new}")
+    if stats.new_domains:
+        click.echo("--- new domains ---")
         for d in sorted(stats.new_domains):
             click.echo(f"  + {d}")
 

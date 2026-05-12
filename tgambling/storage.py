@@ -81,6 +81,34 @@ CREATE INDEX IF NOT EXISTS idx_urls_host   ON extracted_urls(host);
 -- Индекс на resolved_domain создаётся в _apply_migrations, потому что
 -- на старых базах сама колонка появляется ALTER TABLE'ом.
 
+CREATE TABLE IF NOT EXISTS ct_certificates (
+    -- v0.2.0: Certificate Transparency logs (crt.sh).
+    -- Один сертификат — одна строка. SANs (name_value) хранятся как-есть
+    -- многострочно, разворачиваются в ct_domains отдельно.
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    crt_sh_id       INTEGER NOT NULL UNIQUE,
+    keyword         TEXT NOT NULL,
+    common_name     TEXT,
+    name_value      TEXT NOT NULL,
+    issuer_name     TEXT,
+    not_before      TEXT,
+    not_after       TEXT,
+    first_seen_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ct_keyword ON ct_certificates(keyword);
+
+CREATE TABLE IF NOT EXISTS ct_domains (
+    -- Развёрнутый плоский индекс: один (domain, cert_id) на строку.
+    -- Один и тот же домен может попасть в несколько сертификатов; UNIQUE
+    -- гарантирует, что мы не дублируем при повторных пуллах.
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    domain          TEXT NOT NULL,
+    cert_id         INTEGER NOT NULL REFERENCES ct_certificates(id) ON DELETE CASCADE,
+    first_seen_at   TEXT NOT NULL,
+    UNIQUE(domain, cert_id)
+);
+CREATE INDEX IF NOT EXISTS idx_ct_domain ON ct_domains(domain);
+
 CREATE TABLE IF NOT EXISTS domains (
     domain          TEXT PRIMARY KEY,
     first_seen_at   TEXT NOT NULL,
@@ -357,6 +385,56 @@ def write_resolve_result(
         (resolved_url, resolved_domain, resolved_host, status, now, url),
     )
     return cur.rowcount
+
+
+def upsert_ct_certificate(
+    conn: sqlite3.Connection,
+    *,
+    crt_sh_id: int,
+    keyword: str,
+    common_name: str | None,
+    name_value: str,
+    issuer_name: str | None,
+    not_before: str | None,
+    not_after: str | None,
+) -> int | None:
+    """Сохранить сертификат, если ещё не видели.
+
+    Возвращает локальный `id` для свежей записи или None, если такой
+    crt_sh_id уже есть в БД (значит мы уже расширяли его SAN'ы прошлый раз).
+    """
+    now = _now_iso()
+    cur = conn.execute(
+        """
+        INSERT OR IGNORE INTO ct_certificates
+            (crt_sh_id, keyword, common_name, name_value,
+             issuer_name, not_before, not_after, first_seen_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (crt_sh_id, keyword, common_name, name_value,
+         issuer_name, not_before, not_after, now),
+    )
+    if cur.rowcount == 0:
+        return None
+    return cur.lastrowid
+
+
+def insert_ct_domain(
+    conn: sqlite3.Connection,
+    *,
+    domain: str,
+    cert_id: int,
+) -> bool:
+    """Зарегистрировать домен в ct_domains. True если строка свежая."""
+    now = _now_iso()
+    cur = conn.execute(
+        """
+        INSERT OR IGNORE INTO ct_domains (domain, cert_id, first_seen_at)
+        VALUES (?, ?, ?)
+        """,
+        (domain, cert_id, now),
+    )
+    return cur.rowcount > 0
 
 
 def top_domains(conn: sqlite3.Connection, *, limit: int = 50) -> list[sqlite3.Row]:
