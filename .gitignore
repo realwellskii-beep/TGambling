@@ -46,3 +46,4 @@ data/output/
 # Logs
 *.log
 logs/
+data/seed_brands_test.yml
