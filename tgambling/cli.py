@@ -229,28 +229,96 @@ def web(host: str, port: int, reload: bool) -> None:
     type=click.Path(dir_okay=False, writable=True),
     default="data/exports/casino_domains.csv",
     show_default=True,
-    help="Куда писать CSV.",
+    help="Куда писать файл.",
 )
-def export(out: str) -> None:
-    """Экспортировать накопленный корпус доменов в CSV.
+@click.option(
+    "--format",
+    "fmt",
+    type=click.Choice(["csv", "txt"]),
+    default="csv",
+    show_default=True,
+    help="Формат файла. csv — для Excel/grep, txt — плоский список.",
+)
+@click.option(
+    "--content",
+    type=click.Choice(["full", "domains", "ips"]),
+    default="full",
+    show_default=True,
+    help="Что выгрузить: full = все поля, domains = только имена, ips = IP-адреса.",
+)
+@click.option("--search", default=None, help="Поиск по подстроке в имени домена.")
+@click.option("--source", default=None, help="Фильтр по source: tg|ct|both.")
+@click.option("--rkn", default=None, help="Фильтр по RKN: yes|no|unknown.")
+@click.option("--dns", default=None, help="Фильтр по DNS: alive|dead|unknown.")
+@click.option("--brand", default=None, help="Фильтр по brand_hint (например 1win).")
+def export(
+    out: str,
+    fmt: str,
+    content: str,
+    search: str | None,
+    source: str | None,
+    rkn: str | None,
+    dns: str | None,
+    brand: str | None,
+) -> None:
+    """Экспортировать корпус доменов в CSV/TXT с фильтрами.
 
-    Поля: domain, brand_hint, sources (tg+tg_resolved+ct), mention_count,
-    ct_keyword, first_resolved_url, first_seen_at, last_seen_at.
+    Примеры:
+
+      tgambling export                              # все домены, CSV full
+      tgambling export --content ips --format txt --out ips.txt
+      tgambling export --rkn no --dns alive --out threats.csv
+      tgambling export --brand 1win --content domains --format txt
     """
+    from tgambling.web.app import _render_export
+    from tgambling.web.queries import list_domains
+
     config = Config.load()
     init_db(config.db_path)
     out_path = Path(out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    # Если все фильтры пустые и формат «csv full» — используем
+    # legacy-экспорт (с brand_hint/sources/ct_keyword/etc.) для
+    # обратной совместимости.
+    legacy = (
+        fmt == "csv"
+        and content == "full"
+        and not any([search, source, rkn, dns, brand])
+    )
+    if legacy:
+        with connect(config.db_path) as conn:
+            rows = collect_export_rows(conn)
+        write_csv(rows, out_path)
+        stats = summary_stats(rows)
+        click.echo(f"Exported {stats['total']} domains → {out_path}")
+        click.echo("--- by source ---")
+        for src, n in sorted(stats["by_source"].items(), key=lambda x: (-x[1], x[0])):  # type: ignore[arg-type, union-attr]
+            click.echo(f"  {n:>4}  {src}")
+        click.echo("--- by brand_hint ---")
+        for b, n in sorted(stats["by_brand"].items(), key=lambda x: (-x[1], x[0])):  # type: ignore[arg-type, union-attr]
+            click.echo(f"  {n:>4}  {b}")
+        return
+
     with connect(config.db_path) as conn:
-        rows = collect_export_rows(conn)
-    write_csv(rows, out_path)
-    stats = summary_stats(rows)
-    click.echo(f"Exported {stats['total']} domains → {out_path}")
-    click.echo("--- by source ---")
-    for src, n in sorted(stats["by_source"].items(), key=lambda x: (-x[1], x[0])):  # type: ignore[arg-type, union-attr]
-        click.echo(f"  {n:>4}  {src}")
-    click.echo("--- by brand_hint ---")
-    for brand, n in sorted(stats["by_brand"].items(), key=lambda x: (-x[1], x[0])):  # type: ignore[arg-type, union-attr]
-        click.echo(f"  {n:>4}  {brand}")
+        rows, total = list_domains(
+            conn,
+            search=search,
+            source=source,
+            rkn=rkn,
+            dns=dns,
+            brand=brand,
+            limit=1_000_000,
+            offset=0,
+        )
+    _media, body, suffix = _render_export(rows, fmt=fmt, content=content)
+    # Если расширение out не совпадает с реальным форматом — добавим суффикс.
+    if not str(out_path).endswith(f".{suffix}"):
+        out_path = out_path.with_suffix(f".{suffix}")
+    out_path.write_text(body, encoding="utf-8")
+    click.echo(
+        f"Exported {total} domains (content={content}, fmt={fmt}) → {out_path}"
+    )
 
 
 @cli.command()
@@ -269,8 +337,13 @@ def domains(limit: int) -> None:
         click.echo(f"{r['mention_count']:>8}  {r['first_seen_at']:<25}  {r['domain']}")
 
 
-@cli.command()
+@cli.group()
 def channels() -> None:
+    """Управление каналами (сводка, добавление вручную, экспорт)."""
+
+
+@channels.command("list")
+def channels_list_cmd() -> None:
     """Сводка по найденным каналам (отсортировано по числу уникальных доменов)."""
     config = Config.load()
     init_db(config.db_path)
@@ -291,6 +364,135 @@ def channels() -> None:
             f"{(r['username'] or '-'):<25}  "
             f"{r['brands'] or '-'}"
         )
+
+
+@channels.command("add")
+@click.argument("targets", nargs=-1, required=True)
+@click.option("--title", default=None, help="Опциональный человекочитаемый title.")
+@click.option(
+    "--no-resolve",
+    is_flag=True,
+    help="Не пытаться сразу резолвить @username через TG — добавить только в БД.",
+)
+def channels_add_cmd(targets: tuple[str, ...], title: str | None, no_resolve: bool) -> None:
+    """Добавить TG-канал(ы) в отслеживаемый список вручную.
+
+    TARGETS — список @username или ссылок t.me/<name>. Поддерживается несколько
+    аргументов за один вызов. Каналы помечаются как `added_by='manual'` и
+    pipeline будет автоматически их скрейпить при следующем `tgambling crawl`.
+
+    Пример:
+        tgambling channels add @casino_promo @vavada_official
+        tgambling channels add https://t.me/some_channel
+    """
+    import re
+
+    from tgambling.storage import insert_manual_channel
+
+    config = Config.load()
+    init_db(config.db_path)
+
+    added = 0
+    skipped = 0
+    with connect(config.db_path) as conn:
+        for target in targets:
+            # Нормализуем: t.me/<name> или @<name> → <name>
+            m = re.match(r"^(?:https?://)?(?:t\.me/|@)?([A-Za-z0-9_]{3,32})/?$", target.strip())
+            if not m:
+                click.echo(f"  ! пропускаю {target!r}: не похоже на @username/t.me-ссылку")
+                skipped += 1
+                continue
+            username = m.group(1)
+            row_id = insert_manual_channel(
+                conn,
+                tg_id=None,
+                username=username,
+                title=title,
+                added_by="manual",
+            )
+            click.echo(f"  + @{username} (channels.id={row_id})")
+            added += 1
+
+    click.echo(f"\nadded: {added}, skipped: {skipped}.")
+    if not no_resolve and added > 0:
+        click.echo(
+            "Подсказка: реальный TG-id и метаданные подтянутся при следующем "
+            "`tgambling crawl` через рабочий аккаунт из пула."
+        )
+
+
+@channels.command("export")
+@click.option(
+    "--format",
+    "fmt",
+    type=click.Choice(["csv", "txt"]),
+    default="csv",
+    show_default=True,
+)
+@click.option(
+    "--out",
+    type=click.Path(dir_okay=False, writable=True),
+    default="data/exports/channels.csv",
+    show_default=True,
+)
+@click.option(
+    "--manual-only",
+    is_flag=True,
+    help="Только manual/fwd_graph/ct_reverse каналы.",
+)
+def channels_export_cmd(fmt: str, out: str, manual_only: bool) -> None:
+    """Экспорт списка каналов в CSV (с метаданными) или TXT (только @usernames)."""
+    import csv
+
+    config = Config.load()
+    init_db(config.db_path)
+
+    out_path = Path(out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    where = (
+        "WHERE added_by IN ('manual', 'fwd_graph', 'ct_reverse')"
+        if manual_only
+        else ""
+    )
+
+    with connect(config.db_path) as conn:
+        rows = list(conn.execute(
+            f"""
+            SELECT c.tg_id, c.username, c.title, c.about, c.participants,
+                   c.added_by, c.added_at, c.first_seen_at, c.last_scraped_at,
+                   (SELECT COUNT(*) FROM messages m WHERE m.channel_id = c.id) AS message_count,
+                   (SELECT COUNT(DISTINCT eu.domain) FROM extracted_urls eu
+                      JOIN messages m ON m.id = eu.message_id
+                      WHERE m.channel_id = c.id) AS domain_count
+              FROM channels c
+              {where}
+             ORDER BY message_count DESC, c.id DESC
+            """
+        ))
+
+    if fmt == "txt":
+        # Один @username на строку (или t.me-ссылка если username пустой).
+        with out_path.open("w", encoding="utf-8") as f:
+            for r in rows:
+                if r["username"]:
+                    f.write(f"@{r['username']}\n")
+                else:
+                    f.write(f"# tg_id={r['tg_id']} {r['title'] or ''}\n")
+    else:
+        fields = [
+            "tg_id", "username", "title", "about", "participants",
+            "added_by", "added_at", "first_seen_at", "last_scraped_at",
+            "message_count", "domain_count",
+        ]
+        with out_path.open("w", encoding="utf-8", newline="") as f:
+            f.write("\ufeff")  # BOM для Excel
+            writer = csv.DictWriter(f, fieldnames=fields)
+            writer.writeheader()
+            for r in rows:
+                writer.writerow({k: r[k] for k in fields})
+
+    click.echo(f"Exported {len(rows)} channels → {out_path}")
 
 
 @cli.command()

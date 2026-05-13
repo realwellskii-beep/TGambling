@@ -179,6 +179,7 @@ def list_channels(
         """
         SELECT c.id, c.tg_id, c.username, c.title, c.about, c.participants,
                c.first_seen_at, c.last_scraped_at,
+               COALESCE(c.added_by, 'discovery') AS added_by,
                (SELECT COUNT(*) FROM messages m WHERE m.channel_id = c.id) AS message_count,
                (SELECT COUNT(*) FROM extracted_urls eu
                   JOIN messages m ON m.id = eu.message_id

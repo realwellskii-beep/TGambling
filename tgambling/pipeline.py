@@ -21,6 +21,7 @@ from tgambling.storage import (
     init_db,
     insert_message,
     insert_urls,
+    list_manual_channels,
     mark_brand_match,
     mark_channel_scraped,
     upsert_channel,
@@ -37,6 +38,8 @@ class CrawlStats:
     queries_run: int = 0
     channels_found: int = 0
     channels_scraped: int = 0
+    manual_channels_scraped: int = 0
+    manual_channels_unresolved: int = 0
     messages_ingested: int = 0
     urls_extracted: int = 0
 
@@ -73,7 +76,73 @@ async def run_crawl(*, source: DiscoverySource, config: Config) -> CrawlStats:
             if channel_id is None:
                 continue
 
+    # Дополнительно: скрейпим manual/fwd_graph/ct_reverse каналы, добавленные
+    # юзером через `tgambling channels add` или Web UI. Discovery-search их
+    # обычно НЕ возвращает (они не матчат brand-keyword'ы из seed-файла), но
+    # пользователь хочет, чтобы они отслеживались наравне с автоматически
+    # найденными.
+    await _scrape_manual_channels(
+        source=source, config=config, seen=seen_channels, stats=stats
+    )
+
     return stats
+
+
+async def _scrape_manual_channels(
+    *,
+    source: DiscoverySource,
+    config: Config,
+    seen: dict[int, int],
+    stats: CrawlStats,
+) -> None:
+    """Скрейпим каналы, добавленные не через discovery."""
+    with connect(config.db_path) as conn:
+        manual = list_manual_channels(conn)
+
+    if not manual:
+        return
+    log.info("manual/fwd_graph channels in DB: %d", len(manual))
+
+    for row in manual:
+        username = row["username"]
+        if not username:
+            stats.manual_channels_unresolved += 1
+            continue
+
+        # Резолвим @username → DiscoveredChannel через TG-search источника.
+        # Для fixture-источника это no-op (вернёт []), и канал останется
+        # без свежих сообщений (это ожидаемо).
+        try:
+            found = await source.find_channels(username, limit=5)
+        except Exception as e:
+            log.error("manual: find_channels(%r) failed: %s", username, e)
+            stats.manual_channels_unresolved += 1
+            continue
+
+        match = next(
+            (c for c in found if (c.username or "").lower() == username.lower()),
+            None,
+        )
+        if match is None:
+            log.warning("manual: @%s — не найден через source.find_channels", username)
+            stats.manual_channels_unresolved += 1
+            continue
+
+        if match.tg_id in seen:
+            # Уже скрейпили в рамках этого прохода через discovery.
+            continue
+
+        channel_id = await _process_channel(
+            source=source,
+            config=config,
+            channel=match,
+            brand="(manual)",
+            query=f"manual:@{username}",
+            seen=seen,
+            stats=stats,
+        )
+        if channel_id is not None:
+            stats.manual_channels_scraped += 1
 
 
 async def _process_channel(

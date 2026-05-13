@@ -40,6 +40,18 @@
   <a class="reset" href="/domains">×&nbsp;сбросить</a>
 </form>
 
+{% set qs = "" %}
+{% for k, v in filters.items() if v %}{% set qs = qs ~ "&" ~ k ~ "=" ~ v %}{% endfor %}
+
+<section class="export-bar">
+  <span class="muted">экспорт ({{ total }} строк, текущие фильтры):</span>
+  <a href="/export/domains?fmt=csv&content=full{{ qs }}">CSV · полная</a>
+  <a href="/export/domains?fmt=csv&content=domains{{ qs }}">CSV · только домены</a>
+  <a href="/export/domains?fmt=txt&content=domains{{ qs }}">TXT · только домены</a>
+  <a href="/export/domains?fmt=txt&content=ips{{ qs }}">TXT · только IPs</a>
+  <a href="/export/domains?fmt=csv&content=ips{{ qs }}">CSV · только IPs</a>
+</section>
+
 <table class="data">
   <thead>
     <tr>
@@ -73,8 +85,6 @@
 </table>
 
 <nav class="pagination">
-  {% set qs = "" %}
-  {% for k, v in filters.items() if v %}{% set qs = qs ~ "&" ~ k ~ "=" ~ v %}{% endfor %}
   {% if page > 1 %}<a href="?page={{ page - 1 }}{{ qs }}">← prev</a>{% endif %}
   страница {{ page }} из {{ pages }}
   {% if page < pages %}<a href="?page={{ page + 1 }}{{ qs }}">next →</a>{% endif %}

@@ -153,6 +153,13 @@ _COLUMN_MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("domains", "dns_status",     "TEXT"),
     ("domains", "dns_ips",        "TEXT"),
     ("domains", "dns_checked_at", "TEXT"),
+    # v0.3.2: разметка происхождения канала.
+    # discovery = найден через global-search по бренду.
+    # manual    = добавлен вручную через CLI/UI.
+    # fwd_graph = добавлен из fwd_from/mention/joinlink в сообщении.
+    # ct_reverse= добавлен из reverse-search по домену из CT-логов.
+    ("channels", "added_by",      "TEXT NOT NULL DEFAULT 'discovery'"),
+    ("channels", "added_at",      "TEXT"),
 )
 
 
@@ -457,6 +464,61 @@ def top_domains(conn: sqlite3.Connection, *, limit: int = 50) -> list[sqlite3.Ro
             (limit,),
         )
     )
+
+
+def insert_manual_channel(
+    conn: sqlite3.Connection,
+    *,
+    tg_id: int | None,
+    username: str | None,
+    title: str | None = None,
+    about: str | None = None,
+    participants: int | None = None,
+    added_by: str = "manual",
+) -> int:
+    """Зарегистрировать канал, добавленный вручную / из fwd-графа.
+
+    Если `tg_id` неизвестен (нет реального TG-id, только @username), используем
+    отрицательный синтетический id (sha1(username) → int < 0). При первом
+    реальном `crawl`-проходе он будет заменён настоящим через ``upsert_channel``,
+    matching by `username`.
+    """
+    now = _now_iso()
+    if tg_id is None:
+        if not username:
+            raise ValueError("Either tg_id or username must be provided")
+        # Синтетический отрицательный id, стабильный по username.
+        import hashlib
+        h = hashlib.sha1(username.lower().encode("utf-8")).hexdigest()
+        tg_id = -(int(h[:14], 16) & 0x7FFFFFFFFFFFFFFF)
+
+    cur = conn.execute(
+        """
+        INSERT INTO channels (tg_id, username, title, about, participants,
+                              first_seen_at, added_by, added_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(tg_id) DO UPDATE SET
+            username = COALESCE(excluded.username, channels.username),
+            title    = COALESCE(excluded.title, channels.title),
+            added_by = excluded.added_by,
+            added_at = COALESCE(channels.added_at, excluded.added_at)
+        RETURNING id
+        """,
+        (tg_id, username, title, about, participants, now, added_by, now),
+    )
+    row = cur.fetchone()
+    return int(row[0])
+
+
+def list_manual_channels(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """Каналы, помеченные как `manual` / `fwd_graph` / `ct_reverse` — то, что pipeline
+    должен скрейпить даже без discovery-search.
+    """
+    return list(conn.execute(
+        "SELECT id, tg_id, username, title FROM channels "
+        "WHERE added_by IN ('manual', 'fwd_graph', 'ct_reverse') "
+        "ORDER BY added_at DESC NULLS LAST"
+    ))
 
 
 def channels_overview(conn: sqlite3.Connection) -> list[sqlite3.Row]:

@@ -27,6 +27,41 @@ def build_job(name: str, db_path: Path) -> Callable[[ProgressCallback], Awaitabl
     raise KeyError(name)
 
 
+async def _auto_rkn_after(progress: ProgressCallback, db_path: Path) -> dict | None:
+    """После inferred-доменных джоб (crawl/resolve/ct-poll) автоматически
+    прогонять rkn-check, чтобы новые домены сразу получали статус. Тяжёлая
+    часть (скачивание дампа РКН) кешируется на 6 часов — повторный прогон
+    в этом окне практически бесплатный.
+
+    Возвращает stats или None в случае ошибки (которая логируется, но не
+    роняет основную джобу).
+    """
+    import asyncio
+
+    from tgambling.discovery.rkn import run_rkn_check
+
+    try:
+        progress("auto-chain: rkn-check (использует кеш дампа РКН, если свежий)")
+        loop = asyncio.get_event_loop()
+        stats = await loop.run_in_executor(
+            None,
+            lambda: run_rkn_check(db_path=db_path, cache_dir=db_path.parent),
+        )
+        progress(
+            f"auto-rkn: total={stats.total} blocked={stats.blocked} "
+            f"updated={stats.updated}"
+        )
+        return {
+            "total": stats.total,
+            "blocked": stats.blocked,
+            "updated": stats.updated,
+        }
+    except Exception as e:
+        log.warning("auto-rkn-check after job failed: %s", e)
+        progress(f"auto-rkn-check failed: {e}")
+        return None
+
+
 def _job_crawl(db_path: Path):
     async def run(progress: ProgressCallback) -> dict:
         import os
@@ -44,12 +79,18 @@ def _job_crawl(db_path: Path):
             await source.aclose()
         progress(f"queries={stats.queries_run} channels={stats.channels_found}")
         progress(f"messages={stats.messages_ingested} urls={stats.urls_extracted}")
+
+        auto = await _auto_rkn_after(progress, db_path)
+
         return {
             "queries_run": stats.queries_run,
             "channels_found": stats.channels_found,
             "channels_scraped": stats.channels_scraped,
+            "manual_channels_scraped": stats.manual_channels_scraped,
+            "manual_channels_unresolved": stats.manual_channels_unresolved,
             "messages_ingested": stats.messages_ingested,
             "urls_extracted": stats.urls_extracted,
+            "auto_rkn": auto,
         }
 
     return run
@@ -75,6 +116,7 @@ def _job_resolve(db_path: Path):
             f"err_l={stats.err_loop} err_o={stats.err_other}"
         )
         progress(f"new_domains={len(stats.new_domains)}")
+        auto = await _auto_rkn_after(progress, db_path) if stats.new_domains else None
         return {
             "fetched": stats.fetched,
             "ok": stats.ok,
@@ -84,6 +126,7 @@ def _job_resolve(db_path: Path):
             "err_other": stats.err_other,
             "new_domains": sorted(stats.new_domains)[:50],
             "new_domains_count": len(stats.new_domains),
+            "auto_rkn": auto,
         }
 
     return run
@@ -106,11 +149,13 @@ def _job_ct_poll(db_path: Path):
             f"certs_new={stats.certs_new} "
             f"domains_new={stats.domains_new}"
         )
+        auto = await _auto_rkn_after(progress, db_path) if stats.domains_new else None
         return {
             "certs_fetched": stats.certs_fetched,
             "certs_new": stats.certs_new,
             "domains_new": stats.domains_new,
             "failed_keywords": list(stats.failed_keywords),
+            "auto_rkn": auto,
         }
 
     return run

@@ -154,6 +154,101 @@ def test_export_csv(client: TestClient) -> None:
     assert "vavada-mirror.bet" in r.text
 
 
+def test_export_filtered_csv_full(client: TestClient) -> None:
+    r = client.get("/export/domains?fmt=csv&content=full")
+    assert r.status_code == 200
+    assert "text/csv" in r.headers["content-type"]
+    # Полный экспорт включает все колонки.
+    assert "rkn_blocked" in r.text
+    assert "vavada-mirror.bet" in r.text
+    assert "vavada-real.com" in r.text
+
+
+def test_export_filtered_txt_domains(client: TestClient) -> None:
+    r = client.get("/export/domains?fmt=txt&content=domains&rkn=yes")
+    assert r.status_code == 200
+    assert "text/plain" in r.headers["content-type"]
+    # Только домены, по одному на строку. RKN=yes → только vavada-mirror.bet.
+    body = r.text.strip()
+    assert body == "vavada-mirror.bet"
+
+
+def test_export_filtered_txt_ips(client: TestClient) -> None:
+    r = client.get("/export/domains?fmt=txt&content=ips")
+    assert r.status_code == 200
+    assert "text/plain" in r.headers["content-type"]
+    # Только IP, vavada-mirror.bet → 1.2.3.4.
+    assert r.text.strip() == "1.2.3.4"
+
+
+def test_export_filtered_invalid_format(client: TestClient) -> None:
+    r = client.get("/export/domains?fmt=json&content=full")
+    assert r.status_code == 422  # FastAPI/pydantic validation
+
+
+def test_channels_export_csv(client: TestClient) -> None:
+    r = client.get("/channels/export?fmt=csv")
+    assert r.status_code == 200
+    assert "text/csv" in r.headers["content-type"]
+    assert "casino_promo" in r.text
+
+
+def test_channels_export_txt_usernames(client: TestClient) -> None:
+    r = client.get("/channels/export?fmt=txt")
+    assert r.status_code == 200
+    assert "text/plain" in r.headers["content-type"]
+    assert r.text.strip() == "@casino_promo"
+
+
+def test_channels_add_via_post(seeded_db: Path) -> None:
+    """POST /channels/add создаёт manual-канал и виден в /channels."""
+    from tgambling.web.app import create_app
+    app = create_app(db_path=seeded_db)
+    c = TestClient(app)
+
+    # JSON-ответ (без accept: text/html).
+    r = c.post(
+        "/channels/add",
+        data={"targets": "@vavada_official, https://t.me/some_promo"},
+        headers={"Accept": "application/json"},
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert "vavada_official" in body["added"]
+    assert "some_promo" in body["added"]
+    assert body["skipped"] == []
+
+    # Канал виден в /channels + помечен manual.
+    r = c.get("/channels")
+    assert r.status_code == 200
+    assert "vavada_official" in r.text
+    assert "some_promo" in r.text
+    # CSS-классы badge manual должны присутствовать.
+    assert "manual" in r.text
+
+
+def test_channels_add_empty_returns_400(client: TestClient) -> None:
+    r = client.post(
+        "/channels/add",
+        data={"targets": ""},
+        headers={"Accept": "application/json"},
+    )
+    assert r.status_code == 400
+
+
+def test_manual_channel_appears_in_export_txt(seeded_db: Path) -> None:
+    """Добавили manual-канал — он попадает в `manual_only=true` экспорт."""
+    from tgambling.web.app import create_app
+    app = create_app(db_path=seeded_db)
+    c = TestClient(app)
+
+    c.post("/channels/add", data={"targets": "@new_manual_chan"},
+           headers={"Accept": "application/json"})
+    r = c.get("/channels/export?fmt=txt&manual_only=true")
+    assert r.status_code == 200
+    assert r.text.strip() == "@new_manual_chan"
+
+
 def test_auth_when_env_set(seeded_db: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("WEB_USER", "admin")
     monkeypatch.setenv("WEB_PASS", "secret")

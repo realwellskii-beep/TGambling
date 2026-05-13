@@ -119,13 +119,39 @@ Pipeline пройдёт по всем `brand × query` из `data/seed_brands.ym
 ### 4. Посмотреть результат
 
 ```bash
-tgambling channels                  # сводка по найденным каналам
-tgambling domains --limit 100       # топ доменов по упоминаниям
-tgambling resolve --limit 200       # размотать bit.ly/clck.ru/... до финального домена
-tgambling ct-poll                   # пуллим crt.sh по 18 брендовым keyword'ам
+tgambling channels list                  # сводка по найденным каналам
+tgambling channels add @username1 @u2    # добавить каналы в отслеживание вручную
+tgambling channels export --format txt   # выгрузить @usernames
 
-sqlite3 data/runtime/tgambling.db   # любые произвольные SQL-запросы
+tgambling domains --limit 100            # топ доменов по упоминаниям
+tgambling resolve --limit 200            # размотать bit.ly/clck.ru/... до финального домена
+tgambling ct-poll                        # пуллим crt.sh по 18 брендовым keyword'ам
+tgambling rkn-check                      # отметить, какие домены уже в реестре РКН
+tgambling dns-check                      # проверить, какие домены живые
+
+# Фильтрованный экспорт:
+tgambling export                                              # все домены, CSV полный
+tgambling export --content ips --format txt --out ips.txt     # только IP
+tgambling export --content domains --rkn no --dns alive       # только «активные угрозы»
+tgambling export --brand 1win --content domains --format txt  # только зеркала 1win
+
+sqlite3 data/runtime/tgambling.db        # любые произвольные SQL-запросы
 ```
+
+### Web UI
+
+```bash
+WEB_USER=admin WEB_PASS=$(openssl rand -hex 16) tgambling web --host 127.0.0.1 --port 8080
+# открыть http://127.0.0.1:8080
+```
+
+Из UI работают: дашборд, фильтруемая таблица доменов с экспортом
+(csv|txt × full|domains|ips), карточка домена с историей сертификатов,
+список каналов с возможностью **ручного добавления** (`+ добавить`) и
+экспортом (csv|txt; manual-only); страница Jobs запускает crawl /
+resolve / ct-poll / rkn-check / dns-check и показывает прогресс
+с автообновлением. После crawl/resolve/ct-poll автоматически
+прогоняется **rkn-check** — новые домены сразу получают статус.
 
 ## Структура проекта
 

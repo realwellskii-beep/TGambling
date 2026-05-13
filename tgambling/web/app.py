@@ -290,6 +290,10 @@ def create_app(*, db_path: Path | None = None) -> FastAPI:
 
     @app.get("/export/domains.csv")
     async def export_csv(_: str = Depends(auth)) -> Response:
+        """Legacy: полный экспорт всех доменов без фильтров. Сохранён для
+        обратной совместимости со ссылкой Export CSV в навбаре. Новый
+        фильтруемый экспорт — `GET /export/domains`.
+        """
         import csv as csvmod
         import io
 
@@ -310,4 +314,245 @@ def create_app(*, db_path: Path | None = None) -> FastAPI:
             },
         )
 
+    @app.get("/export/domains")
+    async def export_domains_filtered(
+        fmt: str = Query("csv", pattern="^(csv|txt)$"),
+        content: str = Query("full", pattern="^(full|domains|ips)$"),
+        search: str | None = Query(None),
+        source: str | None = Query(None),
+        rkn: str | None = Query(None),
+        dns: str | None = Query(None),
+        brand: str | None = Query(None),
+        sort: str = Query("mention_count_desc"),
+        _: str = Depends(auth),
+    ) -> Response:
+        """Фильтрованный экспорт.
+
+        - ``fmt=csv`` или ``fmt=txt``.
+        - ``content=full`` — полная таблица (все поля). Имеет смысл только для csv.
+        - ``content=domains`` — только список доменов, по одному на строку.
+        - ``content=ips`` — только живые IP-адреса (из DNS A-записей), uniq.
+          Подходит для прямого скармливания в ipset/iptables/nginx-blocklist.
+        """
+
+        with connect(db_p) as conn:
+            # Без limit — экспорт всегда полный (с учётом фильтров).
+            rows, _total = queries.list_domains(
+                conn,
+                search=search or None,
+                source=source or None,
+                rkn=rkn or None,
+                dns=dns or None,
+                brand=brand or None,
+                sort=sort,
+                limit=1_000_000,
+                offset=0,
+            )
+
+        media_type, body, suffix = _render_export(rows, fmt=fmt, content=content)
+        return Response(
+            content=body,
+            media_type=media_type,
+            headers={
+                "Content-Disposition": (
+                    f'attachment; filename="casino_{content}_{_filter_tag(rkn, dns, source, brand)}.{suffix}"'
+                ),
+            },
+        )
+
+    @app.get("/channels/export")
+    async def channels_export(
+        fmt: str = Query("csv", pattern="^(csv|txt)$"),
+        manual_only: bool = Query(False),
+        _: str = Depends(auth),
+    ) -> Response:
+        """Экспорт списка TG-каналов.
+
+        - ``fmt=csv`` — полная таблица с метаданными.
+        - ``fmt=txt`` — по одному @username на строку (для импорта/диффа).
+        - ``manual_only=true`` — только вручную добавленные.
+        """
+        import csv as csvmod
+        import io
+
+        where = (
+            "WHERE added_by IN ('manual', 'fwd_graph', 'ct_reverse')"
+            if manual_only
+            else ""
+        )
+        with connect(db_p) as conn:
+            rows = list(conn.execute(
+                f"""
+                SELECT c.tg_id, c.username, c.title, c.about, c.participants,
+                       c.added_by, c.added_at, c.first_seen_at, c.last_scraped_at,
+                       (SELECT COUNT(*) FROM messages m WHERE m.channel_id = c.id) AS message_count,
+                       (SELECT COUNT(DISTINCT eu.domain) FROM extracted_urls eu
+                          JOIN messages m ON m.id = eu.message_id
+                          WHERE m.channel_id = c.id) AS domain_count
+                  FROM channels c
+                  {where}
+                 ORDER BY message_count DESC, c.id DESC
+                """
+            ))
+
+        if fmt == "txt":
+            buf = io.StringIO()
+            for r in rows:
+                if r["username"]:
+                    buf.write(f"@{r['username']}\n")
+                else:
+                    buf.write(f"# tg_id={r['tg_id']} title={r['title'] or ''}\n")
+            tag = "manual" if manual_only else "all"
+            return Response(
+                content=buf.getvalue(),
+                media_type="text/plain; charset=utf-8",
+                headers={"Content-Disposition": f'attachment; filename="channels_{tag}.txt"'},
+            )
+
+        fields = [
+            "tg_id", "username", "title", "about", "participants",
+            "added_by", "added_at", "first_seen_at", "last_scraped_at",
+            "message_count", "domain_count",
+        ]
+        buf = io.StringIO()
+        buf.write("\ufeff")
+        writer = csvmod.DictWriter(buf, fieldnames=fields)
+        writer.writeheader()
+        for r in rows:
+            writer.writerow({k: r[k] for k in fields})
+        tag = "manual" if manual_only else "all"
+        return Response(
+            content=buf.getvalue(),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="channels_{tag}.csv"'},
+        )
+
+    @app.post("/channels/add")
+    async def channels_add_route(request: Request, _: str = Depends(auth)) -> Any:
+        """Добавить @username (или несколько через пробел/запятую/newline)
+        в отслеживаемый список. Поле формы — `targets`.
+        """
+        import re
+
+        from tgambling.storage import insert_manual_channel
+
+        form = await request.form()
+        raw = str(form.get("targets") or "")
+        if not raw.strip():
+            return JSONResponse({"added": 0, "skipped": 0, "errors": ["empty"]}, status_code=400)
+
+        tokens = re.split(r"[\s,;]+", raw.strip())
+        added: list[str] = []
+        skipped: list[str] = []
+        with connect(db_p) as conn:
+            for tok in tokens:
+                m = re.match(
+                    r"^(?:https?://)?(?:t\.me/|@)?([A-Za-z0-9_]{3,32})/?$", tok.strip()
+                )
+                if not m:
+                    skipped.append(tok)
+                    continue
+                username = m.group(1)
+                insert_manual_channel(
+                    conn,
+                    tg_id=None,
+                    username=username,
+                    added_by="manual",
+                )
+                added.append(username)
+
+        # Если запрос пришёл из HTML-формы — редиректнём обратно на /channels.
+        accept = request.headers.get("accept", "")
+        if "text/html" in accept:
+            from fastapi.responses import RedirectResponse
+
+            return RedirectResponse(url="/channels", status_code=303)
+
+        return JSONResponse({"added": added, "skipped": skipped})
+
     return app
+
+
+# ---- helpers (module-level) ---------------------------------------------------
+
+
+def _render_export(rows: list, *, fmt: str, content: str) -> tuple[str, str, str]:
+    """Преобразовать `rows` (из queries.list_domains) в bytes по выбранному формату.
+
+    Возвращает (media_type, body, file_suffix).
+    """
+    import csv as csvmod
+    import io
+
+    if content == "ips":
+        # Уникальные IP-адреса из dns_ips (pipe-разделённый список).
+        ips: set[str] = set()
+        for r in rows:
+            raw = r["dns_ips"] or ""
+            for ip in raw.split("|"):
+                ip = ip.strip()
+                if ip:
+                    ips.add(ip)
+        sorted_ips = sorted(ips, key=lambda s: tuple(int(p) for p in s.split(".") if p.isdigit()))
+        if fmt == "csv":
+            buf = io.StringIO()
+            buf.write("\ufeff")
+            buf.write("ip\n")
+            for ip in sorted_ips:
+                buf.write(ip + "\n")
+            return ("text/csv; charset=utf-8", buf.getvalue(), "csv")
+        return (
+            "text/plain; charset=utf-8",
+            "\n".join(sorted_ips) + ("\n" if sorted_ips else ""),
+            "txt",
+        )
+
+    if content == "domains":
+        names = [r["domain"] for r in rows]
+        if fmt == "csv":
+            buf = io.StringIO()
+            buf.write("\ufeff")
+            buf.write("domain\n")
+            buf.write("\n".join(names) + ("\n" if names else ""))
+            return ("text/csv; charset=utf-8", buf.getvalue(), "csv")
+        return (
+            "text/plain; charset=utf-8",
+            "\n".join(names) + ("\n" if names else ""),
+            "txt",
+        )
+
+    # content == "full"
+    fields = [
+        "domain", "brand_hint", "source", "mention_count",
+        "rkn_blocked", "rkn_reason", "rkn_checked_at",
+        "dns_status", "dns_ips", "dns_checked_at",
+        "first_seen_at", "last_seen_at",
+    ]
+    if fmt == "csv":
+        buf = io.StringIO()
+        buf.write("\ufeff")
+        writer = csvmod.DictWriter(buf, fieldnames=fields)
+        writer.writeheader()
+        for r in rows:
+            writer.writerow({k: r[k] if k in r.keys() else "" for k in fields})
+        return ("text/csv; charset=utf-8", buf.getvalue(), "csv")
+
+    # full + txt — TSV-подобный плоский формат (для grep'абельных дампов).
+    buf = io.StringIO()
+    buf.write("\t".join(fields) + "\n")
+    for r in rows:
+        buf.write("\t".join(str(r[k] if k in r.keys() else "") for k in fields) + "\n")
+    return ("text/plain; charset=utf-8", buf.getvalue(), "txt")
+
+
+def _filter_tag(rkn: str | None, dns: str | None, source: str | None, brand: str | None) -> str:
+    parts = []
+    if source:
+        parts.append(f"src-{source}")
+    if rkn:
+        parts.append(f"rkn-{rkn}")
+    if dns:
+        parts.append(f"dns-{dns}")
+    if brand:
+        parts.append(f"brand-{brand}")
+    return "_".join(parts) if parts else "all"
