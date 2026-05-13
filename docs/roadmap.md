@@ -94,3 +94,15 @@
 - [ ] Распознавание follow-to-access / payment-gateway ботов в каналах.
 - [ ] OCR изображений в постах (часто URL — на картинке, чтобы обойти текстовые фильтры).
 - [ ] Zero-width / homoglyph deobfuscation в URL (`1XВ€T`, `1xbеt` с кириллической `е`).
+
+## Идеи (без приоритетов)
+
+- [ ] **Раздельный пул прокси для TG vs не-TG воркеров.** Сейчас `proxy_uri` хранится на аккаунте и используется только Telethon'ом. Не-TG воркеры (`dns-check`, `resolve` shortlinks, alive-probe) ходят с локального IP сервера, что:
+  - палит инфру (наш IP светится на каждой проверке десятков тысяч доменов),
+  - не масштабируется (тысячи HEAD'ов с одного IP → rate-limit / ban от Cloudflare/etc),
+  - не даёт смотреть на домены «как российский пользователь» (а это нужно для alive/RKN-блока).
+  Решение: ввести второй пул `http_proxies` (отдельный от TG-пула), хранить в `accounts/proxies_http.txt` или в новой таблице `http_proxies`, ротировать в `tgambling.discovery.dns_check` и `tgambling.resolve`. Поддержать оба формата (`http://user:pass@ip:port`, `socks5://...`). Идея пришла после получения 200 RU-IP, которые блокируют MTProto (значит для TG бесполезны), но прекрасно подходят для не-TG-проб с российского exit-IP.
+
+- [ ] **Country-aware probe.** Один и тот же домен может работать/не работать в зависимости от того, откуда смотришь. Логировать `alive=true/false` отдельно по странам (`alive_ru`, `alive_tr`, `alive_us`) → видим геоблокировки операторов. Использует тот же multi-proxy pool.
+
+- [ ] **CLI `tgambling accounts disable <name>`.** Сейчас правим status вручную через SQL (`UPDATE accounts SET status='banned' WHERE name=...`). Когда аккаунт сдохнет или прокси протух — оператор должен иметь однострочник в CLI. См. `tgambling/cli.py`, рядом с `accounts add`/`list`/`test`.
