@@ -22,6 +22,8 @@ def build_job(name: str, db_path: Path) -> Callable[[ProgressCallback], Awaitabl
         return _job_ct_poll(db_path)
     if name == "lyzem-discover":
         return _job_lyzem_discover(db_path)
+    if name == "rkn-mine":
+        return _job_rkn_mine(db_path)
     if name == "rkn-check":
         return _job_rkn_check(db_path)
     if name == "dns-check":
@@ -190,6 +192,45 @@ def _job_lyzem_discover(db_path: Path):
             "inserted": stats.inserted,
             "skipped_existing": stats.skipped_existing,
             "failed_queries": stats.failed_queries[:10],
+        }
+
+    return run
+
+
+def _job_rkn_mine(db_path: Path):
+    async def run(progress: ProgressCallback) -> dict:
+        import asyncio
+
+        from tgambling.discovery.rkn_mine import propose_new_brand_keywords, run_rkn_mine
+
+        out_dir = db_path.parent.parent / "exports" / "rkn_mine"
+        seed = Path("data/seed_brands.yml")
+        progress("downloading + mining RKN dump...")
+        loop = asyncio.get_event_loop()
+        stats, paths = await loop.run_in_executor(
+            None,
+            lambda: run_rkn_mine(
+                cache_dir=db_path.parent,
+                out_dir=out_dir,
+                seed_brands_path=seed,
+            ),
+        )
+        new_brands, hot = propose_new_brand_keywords(stats, seed)
+        progress(
+            f"scanned={stats.rkn_total} matched={stats.matched} "
+            f"brands={len(stats.by_brand)} new={len(new_brands)}"
+        )
+        return {
+            "rkn_total": stats.rkn_total,
+            "matched": stats.matched,
+            "unique_brands": len(stats.by_brand),
+            "top_brands": stats.by_brand.most_common(10),
+            "new_brands_count": len(new_brands),
+            "new_brands_top": new_brands[:15],
+            "hot_unknown_stems_top": [s for s, _ in hot[:10]],
+            "csv": str(paths["csv"]),
+            "keywords_yml": str(paths["keywords"]),
+            "patterns_yml": str(paths["patterns"]),
         }
 
     return run

@@ -274,6 +274,78 @@ def lyzem_discover(
             click.echo(f"  ! {q}")
 
 
+@cli.command("rkn-mine")
+@click.option(
+    "--out-dir",
+    type=click.Path(file_okay=False),
+    default="data/exports/rkn_mine",
+    show_default=True,
+    help="Куда писать output-файлы (csv + 2 yaml).",
+)
+@click.option(
+    "--min-count",
+    type=int,
+    default=20,
+    show_default=True,
+    help=(
+        "Минимальное количество доменов в РКН на бренд, чтобы предложить "
+        "его как новый seed-entry."
+    ),
+)
+def rkn_mine(out_dir: str, min_count: int) -> None:
+    """Mining корпуса РКН: новые казино-бренды + паттерны именования.
+
+    Качаем свежий дамп РКН (6h cache), сканируем все ~982К доменов,
+    фильтруем те, что прошли substring-словарь казино-брендов. На выходе
+    три файла в `out-dir`:
+
+      - rkn_gambling_domains.csv — все казино-домены из РКН с
+        inferred-брендом и matched-keyword'ом.
+      - rkn_brand_keywords.yml — какие бренды РЕАЛЬНО есть в РКН но
+        не в нашем seed_brands.yml + горячие unknown-stem'ы для review.
+      - rkn_domain_patterns.yml — частотный анализ TLD/стемов по
+        брендам (готовые keyword'ы для CT-monitoring).
+
+    Это сугубо аналитика — никаких записей в `channels`/`domains`.
+    Решение «добавить ли бренд в seed» остаётся за человеком.
+    """
+    from tgambling.discovery.rkn_mine import propose_new_brand_keywords, run_rkn_mine
+
+    config = Config.load()
+    out = Path(out_dir)
+    seed_path = Path("data/seed_brands.yml")
+
+    click.echo(f"Mining RKN dump (cache_dir={config.db_path.parent})...")
+    stats, paths = run_rkn_mine(
+        cache_dir=config.db_path.parent,
+        out_dir=out,
+        seed_brands_path=seed_path,
+    )
+    click.echo("--- rkn-mine complete ---")
+    click.echo(f"  rkn total scanned:  {stats.rkn_total}")
+    click.echo(f"  matched domains:    {stats.matched}")
+    click.echo(f"  unique brands:      {len(stats.by_brand)}")
+    click.echo("--- top-15 brands by domain count in RKN ---")
+    for brand, count in stats.by_brand.most_common(15):
+        click.echo(f"  {count:>5}  {brand}")
+
+    new_brands, hot_unknown = propose_new_brand_keywords(
+        stats, seed_path, min_count=min_count,
+    )
+    if new_brands:
+        click.echo(f"--- NEW brands (not in seed_brands.yml, ≥{min_count}) ---")
+        for b in new_brands[:30]:
+            click.echo(f"  + {stats.by_brand[b]:>5}  {b}")
+    if hot_unknown:
+        click.echo(f"--- hot UNKNOWN stems for manual review (≥{min_count}) ---")
+        for stem, count in hot_unknown[:20]:
+            click.echo(f"    {count:>5}  {stem}")
+
+    click.echo("--- files written ---")
+    for label, p in paths.items():
+        click.echo(f"  {label:<10}  {p}")
+
+
 @cli.command("rkn-check")
 def rkn_check() -> None:
     """Проверить наши домены против реестра zapret-info/z-i.
