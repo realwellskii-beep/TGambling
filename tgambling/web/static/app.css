@@ -84,6 +84,60 @@ table.data td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .badge-warn { background: rgba(229, 165, 10, 0.2); color: var(--warn); }
 .badge-bad { background: rgba(224, 27, 36, 0.2); color: var(--bad); }
 .badge-na { background: var(--panel-2); color: var(--muted); }
+.badge-tg { background: rgba(74, 144, 226, 0.2); color: var(--accent); }
+.badge-ct { background: rgba(149, 117, 205, 0.22); color: #b39ddb; }
+.muted { color: var(--muted); font-size: 11px; }
+
+.logout-btn {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.logout-btn:hover { color: var(--fg); border-color: var(--accent); }
+
+.login-card {
+  max-width: 360px;
+  margin: 80px auto;
+  padding: 32px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.login-card h1 { text-align: center; margin: 0 0 16px; }
+.login-card label { display: block; margin-bottom: 16px; }
+.login-card label span { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+.login-card input {
+  width: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+  border-radius: 4px;
+  font-size: 14px;
+}
+.login-card button {
+  width: 100%;
+  background: var(--accent);
+  color: white;
+  border: 0;
+  padding: 10px;
+  border-radius: 4px;
+  font-size: 14px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.login-card .error {
+  color: var(--bad);
+  background: rgba(224, 27, 36, 0.1);
+  padding: 8px 12px;
+  border-radius: 4px;
+  margin-bottom: 16px;
+  font-size: 13px;
+}
 
 .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
 .filters input, .filters select, .filters button {

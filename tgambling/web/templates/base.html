@@ -16,6 +16,11 @@
       <a href="/channels" {% if request.url.path.startswith("/channels") %}class="active"{% endif %}>Channels</a>
       <a href="/jobs" {% if request.url.path.startswith("/jobs") %}class="active"{% endif %}>Jobs</a>
       <a class="export-link" href="/export/domains.csv">Export&nbsp;CSV</a>
+      {% if request.url.path != "/login" %}
+      <form method="post" action="/logout" style="display:inline;margin-left:auto;">
+        <button type="submit" class="logout-btn" title="Выйти">выйти</button>
+      </form>
+      {% endif %}
     </nav>
   </header>
   <main>

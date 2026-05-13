@@ -30,6 +30,38 @@
   </div>
 </section>
 
+<h2>Новые домены по периодам</h2>
+<section class="cards">
+  <div class="card">
+    <div class="card-value">{{ stats.new_24h }}</div>
+    <div class="card-label">
+      <a href="/domains?preset=24h">за 24 часа</a><br>
+      <small>{{ stats.new_24h_blocked }} уже blocked</small>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-value">{{ stats.new_7d }}</div>
+    <div class="card-label">
+      <a href="/domains?preset=7d">за 7 дней</a><br>
+      <small>{{ stats.new_7d_blocked }} уже blocked</small>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-value">{{ stats.new_30d }}</div>
+    <div class="card-label">
+      <a href="/domains?preset=30d">за 30 дней</a><br>
+      <small>{{ stats.new_30d_blocked }} уже blocked</small>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-value">{{ stats.new_7d - stats.new_7d_blocked }}</div>
+    <div class="card-label">
+      <a href="/domains?preset=7d&rkn=no">7 дней · ещё не в РКН</a><br>
+      <small>need ban</small>
+    </div>
+  </div>
+</section>
+
 <section class="two-col">
   <div>
     <h2>Источники</h2>

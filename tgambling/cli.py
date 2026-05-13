@@ -429,10 +429,17 @@ def web(host: str, port: int, reload: bool) -> None:
     help="Что выгрузить: full = все поля, domains = только имена, ips = IP-адреса.",
 )
 @click.option("--search", default=None, help="Поиск по подстроке в имени домена.")
-@click.option("--source", default=None, help="Фильтр по source: tg|ct|both.")
+@click.option("--source", default=None, help="Фильтр по source: tg|ct|both|orphan (tg вкл. tg+ct).")
 @click.option("--rkn", default=None, help="Фильтр по RKN: yes|no|unknown.")
 @click.option("--dns", default=None, help="Фильтр по DNS: alive|dead|unknown.")
 @click.option("--brand", default=None, help="Фильтр по brand_hint (например 1win).")
+@click.option("--from", "from_date", default=None,
+              help="Домены, впервые найденные НЕ РАНЬШЕ даты (ISO YYYY-MM-DD).")
+@click.option("--to",   "to_date",   default=None,
+              help="Домены, впервые найденные СТРОГО ДО даты (ISO YYYY-MM-DD).")
+@click.option("--preset", default=None,
+              type=click.Choice(["24h", "7d", "30d", "90d", "all"]),
+              help="Быстрый выбор периода (переписывает --from/--to).")
 def export(
     out: str,
     fmt: str,
@@ -442,6 +449,9 @@ def export(
     rkn: str | None,
     dns: str | None,
     brand: str | None,
+    from_date: str | None,
+    to_date: str | None,
+    preset: str | None,
 ) -> None:
     """Экспортировать корпус доменов в CSV/TXT с фильтрами.
 
@@ -451,8 +461,11 @@ def export(
       tgambling export --content ips --format txt --out ips.txt
       tgambling export --rkn no --dns alive --out threats.csv
       tgambling export --brand 1win --content domains --format txt
+      tgambling export --preset 7d                  # найдены за посл. 7 дней
+      tgambling export --from 2026-04-01 --to 2026-05-01
+      tgambling export --source tg --rkn no --out tg_threats.csv
     """
-    from tgambling.web.app import _render_export
+    from tgambling.web.app import _render_export, _resolve_preset
     from tgambling.web.queries import list_domains
 
     config = Config.load()
@@ -460,13 +473,16 @@ def export(
     out_path = Path(out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
+    from_date_eff, to_date_eff = _resolve_preset(preset, from_date, to_date)
+
     # Если все фильтры пустые и формат «csv full» — используем
     # legacy-экспорт (с brand_hint/sources/ct_keyword/etc.) для
     # обратной совместимости.
     legacy = (
         fmt == "csv"
         and content == "full"
-        and not any([search, source, rkn, dns, brand])
+        and not any([search, source, rkn, dns, brand,
+                     from_date_eff, to_date_eff])
     )
     if legacy:
         with connect(config.db_path) as conn:
@@ -490,6 +506,8 @@ def export(
             rkn=rkn,
             dns=dns,
             brand=brand,
+            from_date=from_date_eff,
+            to_date=to_date_eff,
             limit=1_000_000,
             offset=0,
         )

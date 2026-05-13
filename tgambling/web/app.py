@@ -18,16 +18,19 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import logging
 import os
 import secrets
+import time as _time
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi import Cookie, Depends, FastAPI, HTTPException, Query, Request, status
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -51,6 +54,47 @@ def _setup_templates() -> Jinja2Templates:
     return templates
 
 
+# Куки-сессия выдаётся на 7 дней. Подпись — HMAC-SHA256 по секрету.
+_COOKIE_NAME = "tg_auth"
+_COOKIE_TTL_SEC = 7 * 24 * 3600
+
+
+def _session_secret() -> bytes:
+    """Секрет для подписи cookie. Берётся из ENV `WEB_SECRET`,
+    иначе деривируется из WEB_PASS (чтобы рестарт не ломал сессии).
+    """
+    raw = os.environ.get("WEB_SECRET") or os.environ.get("WEB_PASS") or "insecure-dev-fallback"
+    return hashlib.sha256(raw.encode("utf-8")).digest()
+
+
+def _make_session_cookie(username: str) -> str:
+    """Подписать триплет (user, expire_ts) HMAC'ом, вернуть cookie-валю."""
+    exp = int(_time.time()) + _COOKIE_TTL_SEC
+    payload = f"{username}|{exp}"
+    sig = hmac.new(_session_secret(), payload.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{payload}|{sig}"
+
+
+def _verify_session_cookie(value: str) -> str | None:
+    """Вернуть username из cookie или None если подпись/срок битые."""
+    parts = value.split("|")
+    if len(parts) != 3:
+        return None
+    user, exp_str, sig = parts
+    try:
+        exp = int(exp_str)
+    except ValueError:
+        return None
+    if exp < int(_time.time()):
+        return None
+    expected = hmac.new(
+        _session_secret(), f"{user}|{exp}".encode(), hashlib.sha256
+    ).hexdigest()
+    if not hmac.compare_digest(expected, sig):
+        return None
+    return user
+
+
 def _make_auth_dependency():
     user = os.environ.get("WEB_USER")
     password = os.environ.get("WEB_PASS")
@@ -65,18 +109,40 @@ def _make_auth_dependency():
 
         return _no_auth
 
-    security = HTTPBasic()
+    security = HTTPBasic(auto_error=False)
 
-    def _check(creds: HTTPBasicCredentials = Depends(security)) -> str:
-        ok_u = secrets.compare_digest(creds.username, user)
-        ok_p = secrets.compare_digest(creds.password, password)
-        if not (ok_u and ok_p):
+    def _check(
+        request: Request,
+        creds: HTTPBasicCredentials | None = Depends(security),
+        tg_auth: str | None = Cookie(default=None, alias=_COOKIE_NAME),
+    ) -> str:
+        # 1. Куки-сессия — для браузерных посещений.
+        if tg_auth:
+            cookie_user = _verify_session_cookie(tg_auth)
+            if cookie_user and secrets.compare_digest(cookie_user, user):
+                return cookie_user
+        # 2. Basic-auth — для curl/CI/скриптов.
+        if creds is not None:
+            ok_u = secrets.compare_digest(creds.username, user)
+            ok_p = secrets.compare_digest(creds.password, password)
+            if ok_u and ok_p:
+                return creds.username
+        # 3. HTML-запрос — редирект на /login. Бинарные/API запросы — 401.
+        accept = request.headers.get("accept", "")
+        if "text/html" in accept and request.method == "GET":
+            next_url = request.url.path
+            if request.url.query:
+                next_url += "?" + request.url.query
+            from urllib.parse import quote
             raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid credentials",
-                headers={"WWW-Authenticate": "Basic"},
+                status_code=status.HTTP_303_SEE_OTHER,
+                headers={"Location": f"/login?next={quote(next_url)}"},
             )
-        return creds.username
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid credentials",
+            headers={"WWW-Authenticate": "Basic"},
+        )
 
     return _check
 
@@ -114,6 +180,52 @@ def create_app(*, db_path: Path | None = None) -> FastAPI:
     async def healthz() -> dict[str, str]:
         return {"status": "ok"}
 
+    @app.get("/login", response_class=HTMLResponse)
+    async def login_get(request: Request, next: str = "/") -> Any:
+        return templates.TemplateResponse(
+            request=request,
+            name="login.html",
+            context={"next": next, "error": None},
+        )
+
+    @app.post("/login")
+    async def login_post(request: Request) -> Any:
+        form = await request.form()
+        user_env = os.environ.get("WEB_USER")
+        pass_env = os.environ.get("WEB_PASS")
+        next_url = str(form.get("next") or "/")
+        # Если auth выключен — просто редиректим без cookie.
+        if not user_env or not pass_env:
+            return RedirectResponse(url=next_url, status_code=303)
+        u_in = str(form.get("user") or "")
+        p_in = str(form.get("password") or "")
+        ok_u = secrets.compare_digest(u_in, user_env)
+        ok_p = secrets.compare_digest(p_in, pass_env)
+        if not (ok_u and ok_p):
+            return templates.TemplateResponse(
+                request=request,
+                name="login.html",
+                context={"next": next_url, "error": "неверный логин или пароль"},
+                status_code=401,
+            )
+        cookie = _make_session_cookie(u_in)
+        resp = RedirectResponse(url=next_url, status_code=303)
+        resp.set_cookie(
+            _COOKIE_NAME,
+            cookie,
+            max_age=_COOKIE_TTL_SEC,
+            httponly=True,
+            samesite="lax",
+            secure=False,  # за nginx-proxy с HTTPS: nginx уже секурит соединение.
+        )
+        return resp
+
+    @app.post("/logout")
+    async def logout_post() -> Any:
+        resp = RedirectResponse(url="/login", status_code=303)
+        resp.delete_cookie(_COOKIE_NAME)
+        return resp
+
     @app.get("/", response_class=HTMLResponse)
     async def index(request: Request, _: str = Depends(auth)) -> Any:
         with connect(db_p) as conn:
@@ -145,11 +257,16 @@ def create_app(*, db_path: Path | None = None) -> FastAPI:
         rkn: str | None = Query(None),
         dns: str | None = Query(None),
         brand: str | None = Query(None),
+        from_date: str | None = Query(None, alias="from"),
+        to_date: str | None = Query(None, alias="to"),
+        preset: str | None = Query(None),
         sort: str = Query("mention_count_desc"),
         page: int = Query(1, ge=1),
         per_page: int = Query(50, ge=10, le=500),
         _: str = Depends(auth),
     ) -> Any:
+        # Quick-preset «24h/7d/30d/all» перебивает from_date/to_date.
+        from_date_eff, to_date_eff = _resolve_preset(preset, from_date, to_date)
         offset = (page - 1) * per_page
         with connect(db_p) as conn:
             rows, total = queries.list_domains(
@@ -159,6 +276,8 @@ def create_app(*, db_path: Path | None = None) -> FastAPI:
                 rkn=rkn or None,
                 dns=dns or None,
                 brand=brand or None,
+                from_date=from_date_eff,
+                to_date=to_date_eff,
                 sort=sort,
                 limit=per_page,
                 offset=offset,
@@ -176,6 +295,9 @@ def create_app(*, db_path: Path | None = None) -> FastAPI:
                     "rkn": rkn or "",
                     "dns": dns or "",
                     "brand": brand or "",
+                    "from": from_date or "",
+                    "to": to_date or "",
+                    "preset": preset or "",
                     "sort": sort,
                 },
                 "page": page,
@@ -260,10 +382,14 @@ def create_app(*, db_path: Path | None = None) -> FastAPI:
         rkn: str | None = Query(None),
         dns: str | None = Query(None),
         brand: str | None = Query(None),
+        from_date: str | None = Query(None, alias="from"),
+        to_date: str | None = Query(None, alias="to"),
+        preset: str | None = Query(None),
         limit: int = Query(100, ge=1, le=2000),
         offset: int = Query(0, ge=0),
         _: str = Depends(auth),
     ) -> dict[str, Any]:
+        from_date_eff, to_date_eff = _resolve_preset(preset, from_date, to_date)
         with connect(db_p) as conn:
             rows, total = queries.list_domains(
                 conn,
@@ -272,6 +398,8 @@ def create_app(*, db_path: Path | None = None) -> FastAPI:
                 rkn=rkn,
                 dns=dns,
                 brand=brand,
+                from_date=from_date_eff,
+                to_date=to_date_eff,
                 limit=limit,
                 offset=offset,
             )
@@ -279,6 +407,8 @@ def create_app(*, db_path: Path | None = None) -> FastAPI:
             "total": total,
             "limit": limit,
             "offset": offset,
+            "from": from_date_eff,
+            "to": to_date_eff,
             "rows": [dict(r) for r in rows],
         }
 
@@ -323,6 +453,9 @@ def create_app(*, db_path: Path | None = None) -> FastAPI:
         rkn: str | None = Query(None),
         dns: str | None = Query(None),
         brand: str | None = Query(None),
+        from_date: str | None = Query(None, alias="from"),
+        to_date: str | None = Query(None, alias="to"),
+        preset: str | None = Query(None),
         sort: str = Query("mention_count_desc"),
         _: str = Depends(auth),
     ) -> Response:
@@ -335,6 +468,7 @@ def create_app(*, db_path: Path | None = None) -> FastAPI:
           Подходит для прямого скармливания в ipset/iptables/nginx-blocklist.
         """
 
+        from_date_eff, to_date_eff = _resolve_preset(preset, from_date, to_date)
         with connect(db_p) as conn:
             # Без limit — экспорт всегда полный (с учётом фильтров).
             rows, _total = queries.list_domains(
@@ -344,6 +478,8 @@ def create_app(*, db_path: Path | None = None) -> FastAPI:
                 rkn=rkn or None,
                 dns=dns or None,
                 brand=brand or None,
+                from_date=from_date_eff,
+                to_date=to_date_eff,
                 sort=sort,
                 limit=1_000_000,
                 offset=0,
@@ -355,7 +491,9 @@ def create_app(*, db_path: Path | None = None) -> FastAPI:
             media_type=media_type,
             headers={
                 "Content-Disposition": (
-                    f'attachment; filename="casino_{content}_{_filter_tag(rkn, dns, source, brand)}.{suffix}"'
+                    f'attachment; filename="casino_{content}_'
+                    f'{_filter_tag(rkn, dns, source, brand, preset, from_date_eff, to_date_eff)}'
+                    f'.{suffix}"'
                 ),
             },
         )
@@ -545,7 +683,15 @@ def _render_export(rows: list, *, fmt: str, content: str) -> tuple[str, str, str
     return ("text/plain; charset=utf-8", buf.getvalue(), "txt")
 
 
-def _filter_tag(rkn: str | None, dns: str | None, source: str | None, brand: str | None) -> str:
+def _filter_tag(
+    rkn: str | None,
+    dns: str | None,
+    source: str | None,
+    brand: str | None,
+    preset: str | None = None,
+    from_date: str | None = None,
+    to_date: str | None = None,
+) -> str:
     parts = []
     if source:
         parts.append(f"src-{source}")
@@ -555,4 +701,32 @@ def _filter_tag(rkn: str | None, dns: str | None, source: str | None, brand: str
         parts.append(f"dns-{dns}")
     if brand:
         parts.append(f"brand-{brand}")
+    if preset:
+        parts.append(f"period-{preset}")
+    elif from_date or to_date:
+        parts.append(f"from-{from_date or ''}-to-{to_date or ''}")
     return "_".join(parts) if parts else "all"
+
+
+def _resolve_preset(
+    preset: str | None,
+    from_date: str | None,
+    to_date: str | None,
+) -> tuple[str | None, str | None]:
+    """Преобразовать preset в (from_date, to_date).
+
+    `preset` приоритетнее явных from/to. Список: ``24h`` | ``7d`` |
+    ``30d`` | ``90d`` | ``all`` (=> оба None).
+    """
+    from datetime import UTC, datetime, timedelta
+
+    if not preset:
+        return from_date, to_date
+    if preset == "all":
+        return None, None
+    deltas = {"24h": timedelta(days=1), "7d": timedelta(days=7),
+              "30d": timedelta(days=30), "90d": timedelta(days=90)}
+    if preset not in deltas:
+        return from_date, to_date
+    cutoff = datetime.now(UTC) - deltas[preset]
+    return cutoff.strftime("%Y-%m-%dT%H:%M:%S+00:00"), None

@@ -7,9 +7,10 @@
   <input name="search" placeholder="поиск по имени" value="{{ filters.search }}">
   <select name="source">
     <option value="">любой source</option>
-    <option value="tg" {% if filters.source == "tg" %}selected{% endif %}>tg</option>
-    <option value="ct" {% if filters.source == "ct" %}selected{% endif %}>ct</option>
-    <option value="both" {% if filters.source == "both" %}selected{% endif %}>tg+ct</option>
+    <option value="tg" {% if filters.source == "tg" %}selected{% endif %}>только TG (вкл. tg+ct)</option>
+    <option value="ct" {% if filters.source == "ct" %}selected{% endif %}>только CT (без tg)</option>
+    <option value="both" {% if filters.source == "both" %}selected{% endif %}>пересечение tg ∩ ct</option>
+    <option value="orphan" {% if filters.source == "orphan" %}selected{% endif %}>orphan</option>
   </select>
   <select name="rkn">
     <option value="">RKN — любой</option>
@@ -28,6 +29,15 @@
     {% for brand, total, _blocked in brands %}
     <option value="{{ brand }}" {% if filters.brand == brand %}selected{% endif %}>{{ brand }} ({{ total }})</option>
     {% endfor %}
+  </select>
+  <input type="date" name="from" value="{{ filters.from }}" title="найден с даты (first_seen_at)">
+  <input type="date" name="to"   value="{{ filters.to }}"   title="найден до даты">
+  <select name="preset" title="быстрый выбор периода (переписывает from/to)">
+    <option value="">всё время</option>
+    <option value="24h" {% if filters.preset == "24h" %}selected{% endif %}>последние 24ч</option>
+    <option value="7d"  {% if filters.preset == "7d"  %}selected{% endif %}>последние 7 дней</option>
+    <option value="30d" {% if filters.preset == "30d" %}selected{% endif %}>последние 30 дней</option>
+    <option value="90d" {% if filters.preset == "90d" %}selected{% endif %}>последние 90 дней</option>
   </select>
   <select name="sort">
     <option value="mention_count_desc" {% if filters.sort == "mention_count_desc" %}selected{% endif %}>mentions ↓</option>
@@ -56,7 +66,7 @@
   <thead>
     <tr>
       <th>домен</th><th>бренд</th><th>source</th><th>mentions</th>
-      <th>RKN</th><th>DNS</th><th>IPs</th>
+      <th>RKN</th><th>DNS</th><th>IPs</th><th>first seen</th>
     </tr>
   </thead>
   <tbody>
@@ -64,7 +74,12 @@
     <tr>
       <td><a href="/domains/{{ r.domain }}">{{ r.domain }}</a></td>
       <td>{{ r.brand_hint or "-" }}</td>
-      <td>{{ r.source }}</td>
+      <td>
+        {% if r.primary_source == "tg" %}<span class="badge badge-tg" title="{{ r.sources_all }}">TG</span>
+        {% elif r.primary_source == "ct" %}<span class="badge badge-ct" title="{{ r.sources_all }}">CT</span>
+        {% else %}<span class="badge badge-na" title="{{ r.sources_all }}">orphan</span>{% endif %}
+        {% if r.sources_all == "tg+ct" %}<small class="muted">+ct</small>{% endif %}
+      </td>
       <td class="num">{{ r.mention_count }}</td>
       <td>
         {% if r.rkn_blocked == "yes" %}<span class="badge badge-bad" title="{{ r.rkn_reason }}">blocked</span>
@@ -77,9 +92,10 @@
         {% else %}<span class="badge badge-na">?</span>{% endif %}
       </td>
       <td><small>{{ r.dns_ips or "" }}</small></td>
+      <td><small>{{ r.first_seen_at[:10] if r.first_seen_at else "" }}</small></td>
     </tr>
     {% else %}
-    <tr><td colspan="7"><em>Ничего не найдено по фильтрам.</em></td></tr>
+    <tr><td colspan="8"><em>Ничего не найдено по фильтрам.</em></td></tr>
     {% endfor %}
   </tbody>
 </table>

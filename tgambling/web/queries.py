@@ -22,6 +22,13 @@ class DashboardStats:
     dns_dead: int
     dns_unchecked: int
     threat: int
+    # «За последние N дней» — новые домены и сколько из них в РКН.
+    new_24h: int
+    new_24h_blocked: int
+    new_7d: int
+    new_7d_blocked: int
+    new_30d: int
+    new_30d_blocked: int
 
 
 def dashboard_stats(conn: sqlite3.Connection) -> DashboardStats:
@@ -60,6 +67,22 @@ def dashboard_stats(conn: sqlite3.Connection) -> DashboardStats:
         "WHERE dns_status = 'alive' AND (rkn_blocked = 'no' OR rkn_blocked IS NULL)"
     )
 
+    # Окна 24h / 7d / 30d по first_seen_at + статус РКН.
+    def _new_window(days: float) -> tuple[int, int]:
+        cutoff_sql = f"datetime('now', '-{days} days')"
+        total_n = _one(
+            f"SELECT COUNT(*) FROM domains WHERE first_seen_at >= {cutoff_sql}"
+        )
+        blocked_n = _one(
+            f"SELECT COUNT(*) FROM domains "
+            f"WHERE first_seen_at >= {cutoff_sql} AND rkn_blocked = 'yes'"
+        )
+        return total_n, blocked_n
+
+    new_24h, new_24h_blocked = _new_window(1)
+    new_7d, new_7d_blocked = _new_window(7)
+    new_30d, new_30d_blocked = _new_window(30)
+
     return DashboardStats(
         total_domains=total_domains,
         total_channels=total_channels,
@@ -74,6 +97,12 @@ def dashboard_stats(conn: sqlite3.Connection) -> DashboardStats:
         dns_dead=dns_dead,
         dns_unchecked=dns_unchecked,
         threat=threat,
+        new_24h=new_24h,
+        new_24h_blocked=new_24h_blocked,
+        new_7d=new_7d,
+        new_7d_blocked=new_7d_blocked,
+        new_30d=new_30d,
+        new_30d_blocked=new_30d_blocked,
     )
 
 
@@ -81,15 +110,27 @@ def list_domains(
     conn: sqlite3.Connection,
     *,
     search: str | None = None,
-    source: str | None = None,   # "tg" | "ct" | "any"
+    source: str | None = None,   # "tg" | "ct" | "both" | "orphan"
     rkn: str | None = None,      # "yes" | "no" | "unknown"
     dns: str | None = None,      # "alive" | "dead" | "unknown"
     brand: str | None = None,
+    from_date: str | None = None,  # ISO-date, фильтр по first_seen_at >= ...
+    to_date: str | None = None,    # ISO-date, фильтр по first_seen_at < ...
     limit: int = 100,
     offset: int = 0,
     sort: str = "mention_count_desc",
 ) -> tuple[list[sqlite3.Row], int]:
-    """Возвращает (rows, total_matching)."""
+    """Возвращает (rows, total_matching).
+
+    `source` определяет primary-источник:
+      * ``tg``     — домен встречается в TG-сообщениях (в т.ч. tg+ct)
+      * ``ct``     — домен только в CT-логах (если есть и tg, и ct, считается tg)
+      * ``both``   — найден И там, и там (для аудита)
+      * ``orphan`` — нет ни в tg, ни в ct (резолв-цепочки и пр.)
+
+    Поля `primary_source` и `sources_all` появляются в каждой возвращённой
+    строке — UI/экспорт должны брать primary_source как основной маркер.
+    """
     tg_domains = {
         r[0] for r in conn.execute(
             "SELECT DISTINCT domain FROM extracted_urls WHERE domain IS NOT NULL "
@@ -106,6 +147,34 @@ def list_domains(
         where.append("domain LIKE ?")
         params.append(f"%{search.lower()}%")
 
+    # source-фильтр строим в SQL через IN-набор: иначе post-фильтр
+    # сломает pagination и total.
+    if source == "tg":
+        eligible = tg_domains  # включая tg+ct (TG имеет приоритет)
+    elif source == "ct":
+        eligible = ct_domains - tg_domains  # только чистый CT
+    elif source == "both":
+        eligible = tg_domains & ct_domains
+    elif source == "orphan":
+        eligible = None  # построим ниже через NOT IN
+    else:
+        eligible = None  # без source-фильтра
+
+    if eligible is not None:
+        if not eligible:
+            # Пустой набор → 0 результатов. SQLite не любит пустой IN ().
+            return [], 0
+        placeholders = ",".join("?" for _ in eligible)
+        where.append(f"domain IN ({placeholders})")
+        params.extend(sorted(eligible))
+    elif source == "orphan":
+        # NOT IN (tg ∪ ct)
+        union = tg_domains | ct_domains
+        if union:
+            placeholders = ",".join("?" for _ in union)
+            where.append(f"domain NOT IN ({placeholders})")
+            params.extend(sorted(union))
+
     if rkn == "yes":
         where.append("rkn_blocked = 'yes'")
     elif rkn == "no":
@@ -119,6 +188,13 @@ def list_domains(
         where.append("dns_status IN ('nxdomain', 'no_a_record')")
     elif dns == "unknown":
         where.append("dns_status IS NULL")
+
+    if from_date:
+        where.append("first_seen_at >= ?")
+        params.append(from_date)
+    if to_date:
+        where.append("first_seen_at < ?")
+        params.append(to_date)
 
     sort_clause = {
         "mention_count_desc": "mention_count DESC, domain ASC",
@@ -138,30 +214,33 @@ def list_domains(
         [*params, limit, offset],
     ))
 
-    # Post-filter по source/brand (нужно проверять membership).
+    # Аугментируем строки primary_source/sources_all/brand_hint.
     out = []
     for r in rows:
         d = r["domain"]
         in_tg = d in tg_domains
         in_ct = d in ct_domains
-        if source == "tg" and not in_tg:
-            continue
-        if source == "ct" and not in_ct:
-            continue
-        if source == "both" and not (in_tg and in_ct):
-            continue
+        if in_tg:
+            primary = "tg"
+        elif in_ct:
+            primary = "ct"
+        else:
+            primary = "orphan"
+
         if brand:
             from tgambling.export import guess_brand
             if guess_brand(d) != brand:
                 continue
-        # Аугментируем строку source-флагами.
         r_dict = dict(r)
-        sources = []
+        sources_all = []
         if in_tg:
-            sources.append("tg")
+            sources_all.append("tg")
         if in_ct:
-            sources.append("ct")
-        r_dict["source"] = "+".join(sources) or "-"
+            sources_all.append("ct")
+        r_dict["primary_source"] = primary
+        r_dict["sources_all"] = "+".join(sources_all) or "-"
+        # Legacy-поле `source` — combined-строка (для обратной совместимости).
+        r_dict["source"] = r_dict["sources_all"]
         from tgambling.export import guess_brand
         r_dict["brand_hint"] = guess_brand(d) or ""
         out.append(r_dict)
