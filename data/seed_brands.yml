@@ -6,13 +6,15 @@
 #     queries:  список поисковых строк (бренд + морфологические/транслитные
 #               варианты + типичные "приманки" зеркал)
 #
-# Пополняйте список по мере накопления знаний об операторах.
-# На MVP здесь ~15 наиболее распространённых брендов, чтобы получить
-# первый сигнал не утонув в шуме.
+# v0.7.0: расширено с 15 до 51 бренда на основе анализа корпуса РКН
+# (1.2М доменов, 312К казино-подобных, см. data/exports/rkn_mine/).
+# Каждый бренд здесь имеет ≥ 300 заблокированных доменов в РКН или
+# является известным RU-оператором.
 
 brands:
+  # --- Tier 1: топ-операторы по объёму активной рекламы и количеству зеркал ---
   - name: 1xbet
-    queries: ["1xbet", "1хбет", "1xbet зеркало", "1xbet рабочее"]
+    queries: ["1xbet", "1хбет", "1xbet зеркало", "1xbet рабочее", "1xslots"]
 
   - name: 1win
     queries: ["1win", "1вин", "1win зеркало", "1win casino", "1win промокод"]
@@ -24,37 +26,150 @@ brands:
     queries: ["vavada", "вавада", "vavada casino", "vavada зеркало"]
 
   - name: pin-up
-    queries: ["pin-up", "пин-ап", "pinup casino", "pinup зеркало"]
+    queries: ["pin-up", "пин-ап", "pinup casino", "pinup зеркало", "pinco casino"]
 
-  - name: drip
-    queries: ["drip casino", "дрип казино"]
+  - name: azino
+    queries: ["azino", "азино", "azino777", "азино777"]
+
+  # --- Tier 2: устойчивая динамика, 5К-30К доменов в РКН ---
+  - name: joycasino
+    queries: ["joycasino", "джойказино", "joy casino"]
 
   - name: gama
-    queries: ["gama casino", "гама казино"]
+    queries: ["gama casino", "гама казино", "gama"]
 
-  - name: izzi
-    queries: ["izzi casino", "иззи казино"]
+  - name: rio-bet
+    queries: ["rio-bet", "rio bet", "rio казино", "riobet"]
+
+  - name: casinox
+    queries: ["casinox", "casino x", "касинокс"]
+
+  - name: playfortuna
+    queries: ["playfortuna", "play fortuna", "плейфортуна"]
+
+  - name: leon
+    queries: ["leon casino", "леон казино", "leonbets", "leon-zerkalo"]
+
+  - name: rox
+    queries: ["rox casino", "рокс казино", "rox"]
+
+  - name: sol
+    queries: ["sol casino", "сол казино"]
 
   - name: jet
     queries: ["jet casino", "джет казино"]
 
-  - name: parimatch
-    queries: ["parimatch", "париматч"]
+  - name: legzo
+    queries: ["legzo", "легзо", "legzo casino"]
 
-  - name: leon
-    queries: ["leon casino", "леон казино", "leonbets"]
+  # --- Tier 3: устойчивые средние операторы (1К-5К доменов) ---
+  - name: kometa
+    queries: ["kometa casino", "комета казино"]
+
+  - name: daddy
+    queries: ["daddy casino", "дэдди казино"]
 
   - name: melbet
     queries: ["melbet", "мелбет"]
 
-  - name: lex
-    queries: ["lex casino", "лекс казино"]
+  - name: starda
+    queries: ["starda casino", "старда казино"]
+
+  - name: izzi
+    queries: ["izzi casino", "иззи казино"]
 
   - name: monro
     queries: ["monro casino", "монро казино"]
 
-  - name: starda
-    queries: ["starda casino", "старда казино"]
+  - name: booi
+    queries: ["booi casino", "буи казино"]
+
+  - name: lex
+    queries: ["lex casino", "лекс казино"]
+
+  - name: champion
+    queries: ["champion casino", "чемпион казино"]
+
+  - name: vulkan
+    queries: ["vulkan casino", "вулкан казино", "vulkan stars", "вулкан старс"]
+
+  - name: drip
+    queries: ["drip casino", "дрип казино"]
+
+  # --- Tier 4: смежные операторы (300-1000 доменов в РКН) ---
+  - name: jozz
+    queries: ["jozz casino", "джозз казино"]
+
+  - name: flagman
+    queries: ["flagman casino", "флагман казино"]
+
+  - name: slottica
+    queries: ["slottica", "слоттика"]
+
+  - name: friends
+    queries: ["friends casino", "френдс казино"]
+
+  - name: fonbet
+    queries: ["fonbet", "фонбет"]
+
+  - name: fairspin
+    queries: ["fairspin", "фейрспин"]
+
+  - name: zooma
+    queries: ["zooma casino", "зума казино"]
+
+  - name: betwinner
+    queries: ["betwinner", "бетвиннер"]
+
+  - name: brillx
+    queries: ["brillx", "бриллх"]
+
+  - name: 888starz
+    queries: ["888starz", "888 starz"]
+
+  - name: parimatch
+    queries: ["parimatch", "париматч"]
+
+  - name: admiral
+    queries: ["admiral casino", "адмирал казино"]
+
+  # --- Hot unknown stems из РКН (новые операторы, которых не было в словаре) ---
+  - name: eldorado
+    queries: ["eldorado casino", "эльдорадо казино"]
+
+  - name: kent
+    queries: ["kent casino", "кент казино"]
+
+  - name: fresh
+    queries: ["fresh casino", "фреш казино", "freshcasino"]
+
+  - name: cat
+    queries: ["cat casino", "кэт казино", "catcasino"]
+
+  - name: r7
+    queries: ["r7 casino", "r7-casino", "r7казино"]
+
+  - name: pokerdom
+    queries: ["pokerdom", "покердом"]
+
+  - name: volna
+    queries: ["volna casino", "волна казино"]
+
+  - name: lev
+    queries: ["lev casino", "лев казино"]
+
+  - name: 7k
+    queries: ["7k casino", "7k-casino", "7к казино"]
+
+  - name: arkada
+    queries: ["arkada casino", "аркада казино"]
+
+  - name: irwin
+    queries: ["irwin casino", "ирвин казино"]
+
+  - name: gizbo
+    queries: ["gizbo casino", "гизбо казино"]
+
 
 # Общие казино-ключевые слова (без привязки к бренду) — используются как
 # слабый сигнал и не запускаются в поиск отдельно, чтобы не утонуть в шуме.
@@ -70,3 +185,5 @@ generic_keywords:
   - "зеркало казино"
   - "freespin"
   - "фриспины"
+  - "kazino"
+  - "зеркало"
