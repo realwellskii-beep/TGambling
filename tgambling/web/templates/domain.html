@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}{{ domain }} — {{ app_name }}{% endblock %}
+{% block content %}
+<h1>{{ domain }}</h1>
+<p><a href="/domains">← к таблице</a></p>
+
+<section class="two-col">
+  <div>
+    <h2>Состояние</h2>
+    <table>
+      <tbody>
+        <tr><th>бренд (heuristic)</th><td>{{ brand_hint or "-" }}</td></tr>
+        <tr><th>mention_count</th><td>{{ row.mention_count }}</td></tr>
+        <tr><th>first_seen_at</th><td>{{ row.first_seen_at }}</td></tr>
+        <tr><th>last_seen_at</th><td>{{ row.last_seen_at }}</td></tr>
+        <tr><th>RKN</th><td>{{ row.rkn_blocked or "?" }} ({{ row.rkn_reason or "—" }})</td></tr>
+        <tr><th>RKN checked at</th><td>{{ row.rkn_checked_at or "never" }}</td></tr>
+        <tr><th>DNS</th><td>{{ row.dns_status or "?" }} {% if row.dns_ips %}— <code>{{ row.dns_ips }}</code>{% endif %}</td></tr>
+        <tr><th>DNS checked at</th><td>{{ row.dns_checked_at or "never" }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div>
+    <h2>SSL-сертификаты (crt.sh)</h2>
+    {% if certs %}
+    <table>
+      <thead>
+        <tr><th>crt.sh id</th><th>keyword</th><th>CN</th><th>not_before</th><th>not_after</th><th>issuer</th></tr>
+      </thead>
+      <tbody>
+        {% for c in certs %}
+        <tr>
+          <td><a href="https://crt.sh/?id={{ c.crt_sh_id }}" target="_blank" rel="noopener">{{ c.crt_sh_id }}</a></td>
+          <td>{{ c.keyword }}</td>
+          <td>{{ c.common_name }}</td>
+          <td>{{ c.not_before }}</td>
+          <td>{{ c.not_after }}</td>
+          <td>{{ c.issuer_name }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p><em>Нет сертификатов из CT-логов для этого домена.</em></p>
+    {% endif %}
+  </div>
+</section>
+
+<section>
+  <h2>Упоминания в TG ({{ mentions|length }})</h2>
+  {% if mentions %}
+  <table>
+    <thead><tr><th>канал</th><th>posted_at</th><th>url</th><th>resolved</th></tr></thead>
+    <tbody>
+      {% for m in mentions %}
+      <tr>
+        <td>{% if m.channel_username %}<a href="https://t.me/{{ m.channel_username }}" target="_blank" rel="noopener">@{{ m.channel_username }}</a>{% else %}{{ m.channel_title or "(без названия)" }}{% endif %}</td>
+        <td>{{ m.posted_at or "" }}</td>
+        <td><code>{{ m.url }}</code></td>
+        <td>{% if m.resolved_url %}<code>{{ m.resolved_url }}</code> <small>({{ m.resolved_status }})</small>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p><em>Не встречался в TG-каналах напрямую (вероятно, только из CT-логов).</em></p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -12,17 +12,31 @@
 - **Scrape** последних N сообщений каждого найденного канала.
 - **URL extraction** — регулярки по http(s)-ссылкам и голым доменам, плюс `tldextract` для устойчивости к экзотическим TLD (`.bet`, `.casino`, `.top`, `.click`, `.xyz`, …).
 - **Storage** — SQLite (один файл) с нормализованной схемой `channels / messages / extracted_urls / domains`.
-- **CLI** — `tgambling crawl`, `tgambling resolve`, `tgambling ct-poll`, `tgambling channels`, `tgambling domains`.
+- **CLI** — `tgambling crawl`, `tgambling resolve`, `tgambling ct-poll`, `tgambling rkn-check`, `tgambling dns-check`, `tgambling export`, `tgambling channels`, `tgambling domains`, `tgambling web`.
 - **Offline-режим** на фикстурах — pipeline можно гонять без TG-сессии (полезно для тестов и демонстраций).
+- **RKN-чекер** — кросс с реестром `zapret-info/z-i` (982K доменов + wildcard'ы): отмечает, какие из наших доменов уже заблокированы.
+- **DNS-чекер** — async-резолв всех доменов через 8.8.8.8/1.1.1.1: отделяет живые от NXDOMAIN.
+- **Web UI** (FastAPI + HTMX) — дашборд, фильтруемая таблица доменов, карточка домена с историей crt.sh-сертификатов, ручной запуск джоб (crawl/resolve/ct-poll/rkn-check/dns-check), экспорт CSV. См. ниже.
+
+## Web-UI
+
+```bash
+pip install -e ".[web]"
+WEB_USER=admin WEB_PASS=$(openssl rand -hex 16) tgambling web --host 0.0.0.0 --port 8080
+```
+
+Страницы: `/` (дашборд), `/domains` (таблица с фильтрами по бренду/RKN/DNS/source), `/domains/{name}` (карточка домена + история SSL-сертификатов из crt.sh), `/channels`, `/jobs` (ручной запуск всех CLI-команд через UI). REST-API: `/api/stats`, `/api/domains`. Экспорт: `/export/domains.csv`.
+
+В production-deploy на сервере см. `deploy/install.sh` + `deploy/systemd/*.{service,timer}` + `deploy/nginx.conf.example` (с HTTPS через certbot).
 
 ## Чего пока нет (см. roadmap)
 
 - TGStat / Lyzem как альтернативный/дополнительный источник (масштабнее, чем native-search).
-- Certificate Transparency + reverse-search (домен→канал).
-- Резолвинг shortlinks и редиректов, fingerprint лендинга (favicon hash, SSL SAN, operatorId).
+- Резолвинг shortlinks с реальным Playwright (для Cloudflare-блокированных сокращалок).
+- Fingerprint лендинга (favicon hash, SSL SAN, operatorId, TG-контакт поддержки).
 - LLM-классификатор (DeepSeek / Sonnet) для каналов с шумом.
 - Mirror clustering (DBSCAN по техническим признакам).
-- Admin Web UI (Next.js) и оператор-бот (aiogram) для review.
+- Оператор-бот (aiogram) для review-очереди.
 
 Эти модули добавляются инкрементально без изменения ядра. Контракт — `DiscoverySource` в [`tgambling/discovery/base.py`](tgambling/discovery/base.py).
 

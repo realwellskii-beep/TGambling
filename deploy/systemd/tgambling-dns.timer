@@ -1,0 +1,10 @@
+[Unit]
+Description=TGambling DNS resolve (every 3 days)
+
+[Timer]
+OnCalendar=*-*-*/3 04:00:00
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

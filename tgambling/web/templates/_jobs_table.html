@@ -1,0 +1,37 @@
+<h2>История</h2>
+<table class="data">
+  <thead>
+    <tr><th>id</th><th>name</th><th>статус</th><th>длилось</th><th>started</th><th>результат</th></tr>
+  </thead>
+  <tbody>
+    {% for j in jobs %}
+    <tr class="job job-{{ j.status }}">
+      <td><code>{{ j.id }}</code></td>
+      <td>{{ j.name }}</td>
+      <td>
+        {% if j.status == "ok" %}<span class="badge badge-ok">ok</span>
+        {% elif j.status == "error" %}<span class="badge badge-bad" title="{{ j.error }}">error</span>
+        {% elif j.status == "running" %}<span class="badge badge-warn">running</span>
+        {% else %}<span class="badge badge-na">{{ j.status }}</span>{% endif %}
+      </td>
+      <td>{% if j.duration_sec %}{{ "%.1f"|format(j.duration_sec) }}s{% endif %}</td>
+      <td><small>{% if j.started_at %}{{ j.started_at | int }}{% endif %}</small></td>
+      <td>
+        {% if j.result %}
+          <details><summary>{{ j.result|length }} fields</summary>
+            <pre>{{ j.result }}</pre>
+          </details>
+        {% endif %}
+        {% if j.progress %}
+          <details><summary>{{ j.progress|length }} log lines</summary>
+            <pre>{% for line in j.progress %}{{ line }}
+{% endfor %}</pre>
+          </details>
+        {% endif %}
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6"><em>Пока ни одной задачи не запускалось. Нажмите кнопку выше.</em></td></tr>
+    {% endfor %}
+  </tbody>
+</table>

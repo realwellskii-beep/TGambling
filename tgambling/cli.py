@@ -164,6 +164,65 @@ def ct_poll(keywords: tuple[str, ...], delay: float, timeout: float) -> None:
             click.echo(f"  + {d}")
 
 
+@cli.command("rkn-check")
+def rkn_check() -> None:
+    """Проверить наши домены против реестра zapret-info/z-i.
+
+    Скачивает свежий dump.csv.gz (кеш 6 часов), сверяет с таблицей `domains`,
+    обновляет колонки rkn_blocked / rkn_reason / rkn_checked_at.
+    """
+    from tgambling.discovery.rkn import run_rkn_check
+
+    config = Config.load()
+    init_db(config.db_path)
+    stats = run_rkn_check(db_path=config.db_path, cache_dir=config.db_path.parent)
+    click.echo(
+        f"rkn-check: total={stats.total}, blocked={stats.blocked}, "
+        f"updated={stats.updated}"
+    )
+
+
+@cli.command("dns-check")
+@click.option("--concurrency", type=int, default=50, show_default=True)
+@click.option("--limit", type=int, default=None, help="Сколько доменов проверить (None = все)")
+def dns_check(concurrency: int, limit: int | None) -> None:
+    """Прорезолвить все домены и обновить колонки dns_status / dns_ips."""
+    import asyncio
+
+    from tgambling.discovery.dns_check import run_dns_check
+
+    config = Config.load()
+    init_db(config.db_path)
+    stats = asyncio.run(
+        run_dns_check(db_path=config.db_path, concurrency=concurrency, limit=limit)
+    )
+    click.echo(
+        f"dns-check: total={stats.total}, alive={stats.alive}, "
+        f"nxdomain={stats.nxdomain}, no_a_record={stats.no_a_record}, "
+        f"timeout={stats.timeout}, err={stats.err}"
+    )
+
+
+@cli.command()
+@click.option("--host", default="0.0.0.0", show_default=True)
+@click.option("--port", type=int, default=8080, show_default=True)
+@click.option("--reload", is_flag=True, help="Авто-перезагрузка при изменениях (dev).")
+def web(host: str, port: int, reload: bool) -> None:
+    """Запустить web-UI (FastAPI + uvicorn).
+
+    Auth: задайте `WEB_USER` и `WEB_PASS` в env для basic-auth.
+    Без них UI открыт (только для localhost).
+    """
+    import uvicorn
+
+    if reload:
+        uvicorn.run("tgambling.web.app:create_app", factory=True, host=host, port=port, reload=True)
+    else:
+        from tgambling.web.app import create_app
+
+        uvicorn.run(create_app(), host=host, port=port)
+
+
 @cli.command()
 @click.option(
     "--out",

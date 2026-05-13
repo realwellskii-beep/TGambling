@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — {{ app_name }}{% endblock %}
+{% block content %}
+<h1>Dashboard</h1>
+
+<section class="cards">
+  <div class="card">
+    <div class="card-value">{{ stats.total_domains }}</div>
+    <div class="card-label">всего доменов</div>
+  </div>
+  <div class="card card-threat">
+    <div class="card-value">{{ stats.threat }}</div>
+    <div class="card-label">активная угроза<br><small>alive + !blocked</small></div>
+  </div>
+  <div class="card">
+    <div class="card-value">{{ stats.rkn_blocked }}</div>
+    <div class="card-label">заблокировано в РКН</div>
+  </div>
+  <div class="card">
+    <div class="card-value">{{ stats.dns_alive }}</div>
+    <div class="card-label">живых (DNS alive)</div>
+  </div>
+  <div class="card">
+    <div class="card-value">{{ stats.total_channels }}</div>
+    <div class="card-label">TG-каналов</div>
+  </div>
+  <div class="card">
+    <div class="card-value">{{ stats.total_urls }}</div>
+    <div class="card-label">URL-ов из сообщений</div>
+  </div>
+</section>
+
+<section class="two-col">
+  <div>
+    <h2>Источники</h2>
+    <table>
+      <tbody>
+        <tr><th>Только TG</th><td>{{ stats.tg_only }}</td></tr>
+        <tr><th>Только CT-логи</th><td>{{ stats.ct_only }}</td></tr>
+        <tr><th>Пересечение TG ∩ CT</th><td>{{ stats.overlap }}</td></tr>
+      </tbody>
+    </table>
+    <h2>RKN / DNS</h2>
+    <table>
+      <tbody>
+        <tr><th>RKN: blocked</th><td>{{ stats.rkn_blocked }}</td></tr>
+        <tr><th>RKN: не проверено</th><td>{{ stats.rkn_unchecked }}</td></tr>
+        <tr><th>DNS: alive</th><td>{{ stats.dns_alive }}</td></tr>
+        <tr><th>DNS: dead</th><td>{{ stats.dns_dead }}</td></tr>
+        <tr><th>DNS: не проверено</th><td>{{ stats.dns_unchecked }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div>
+    <h2>По брендам</h2>
+    <table>
+      <thead><tr><th>бренд</th><th>всего</th><th>blocked</th></tr></thead>
+      <tbody>
+        {% for brand, total, blocked in brands %}
+        <tr>
+          <td><a href="/domains?brand={{ brand }}">{{ brand }}</a></td>
+          <td>{{ total }}</td>
+          <td>{{ blocked }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <h2>Топ активных угроз (alive + не заблокирован)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>домен</th><th>бренд</th><th>source</th><th>mentions</th>
+        <th>RKN</th><th>DNS</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in top_threats %}
+      <tr>
+        <td><a href="/domains/{{ r.domain }}">{{ r.domain }}</a></td>
+        <td>{{ r.brand_hint or "-" }}</td>
+        <td>{{ r.source }}</td>
+        <td>{{ r.mention_count }}</td>
+        <td>
+          {% if r.rkn_blocked == "yes" %}<span class="badge badge-bad">blocked</span>
+          {% elif r.rkn_blocked == "no" %}<span class="badge badge-ok">free</span>
+          {% else %}<span class="badge badge-na">?</span>{% endif %}
+        </td>
+        <td>
+          {% if r.dns_status == "alive" %}<span class="badge badge-warn">alive</span>
+          {% elif r.dns_status %}<span class="badge badge-na">{{ r.dns_status }}</span>
+          {% else %}<span class="badge badge-na">?</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

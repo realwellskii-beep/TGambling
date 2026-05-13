@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Jobs — {{ app_name }}{% endblock %}
+{% block content %}
+<h1>Jobs</h1>
+
+<section class="job-buttons">
+  <h2>Запустить</h2>
+  <div class="btn-row">
+    <button onclick="runJob('crawl')">crawl</button>
+    <button onclick="runJob('resolve')">resolve</button>
+    <button onclick="runJob('ct-poll')">ct-poll</button>
+    <button onclick="runJob('rkn-check')">rkn-check</button>
+    <button onclick="runJob('dns-check')">dns-check</button>
+  </div>
+  <p><small>
+    <strong>crawl</strong> требует <code>CRAWL_MODE=telethon</code> + настроенные аккаунты;
+    по умолчанию идёт <code>fixture</code>-демо.
+    <strong>resolve / ct-poll / dns-check</strong> требуют интернет.
+    <strong>rkn-check</strong> кеширует дамп РКН на 6 часов.
+  </small></p>
+</section>
+
+<section hx-get="/jobs/_fragment" hx-trigger="every 3s" hx-swap="innerHTML">
+  {% include "_jobs_table.html" %}
+</section>
+
+<script>
+async function runJob(name) {
+  const r = await fetch('/jobs/' + name + '/run', {method: 'POST'});
+  if (!r.ok) {
+    alert('Failed to start ' + name + ': ' + r.status);
+    return;
+  }
+  const j = await r.json();
+  // HTMX auto-refresh подберёт.
+}
+</script>
+{% endblock %}

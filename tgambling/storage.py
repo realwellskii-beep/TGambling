@@ -145,6 +145,14 @@ _COLUMN_MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("extracted_urls", "resolved_status",  "TEXT"),
     ("extracted_urls", "resolved_at",      "TEXT"),
     ("extracted_urls", "resolve_attempts", "INTEGER NOT NULL DEFAULT 0"),
+    # v0.3.0: rkn + dns статус прямо в `domains`-таблице, чтобы UI мог
+    # делать сортировки/фильтры без JOIN'ов и подзапросов.
+    ("domains", "rkn_blocked",    "TEXT"),
+    ("domains", "rkn_reason",     "TEXT"),
+    ("domains", "rkn_checked_at", "TEXT"),
+    ("domains", "dns_status",     "TEXT"),
+    ("domains", "dns_ips",        "TEXT"),
+    ("domains", "dns_checked_at", "TEXT"),
 )
 
 

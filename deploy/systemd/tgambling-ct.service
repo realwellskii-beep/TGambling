@@ -1,0 +1,12 @@
+[Unit]
+Description=TGambling — CT-logs polling (crt.sh)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=tgambling
+Group=tgambling
+WorkingDirectory=/home/tgambling/app
+EnvironmentFile=/home/tgambling/app/.env
+ExecStart=/home/tgambling/app/.venv/bin/tgambling ct-poll

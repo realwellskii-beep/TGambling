@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Domains — {{ app_name }}{% endblock %}
+{% block content %}
+<h1>Domains <small>({{ total }} matching)</small></h1>
+
+<form method="get" action="/domains" class="filters">
+  <input name="search" placeholder="поиск по имени" value="{{ filters.search }}">
+  <select name="source">
+    <option value="">любой source</option>
+    <option value="tg" {% if filters.source == "tg" %}selected{% endif %}>tg</option>
+    <option value="ct" {% if filters.source == "ct" %}selected{% endif %}>ct</option>
+    <option value="both" {% if filters.source == "both" %}selected{% endif %}>tg+ct</option>
+  </select>
+  <select name="rkn">
+    <option value="">RKN — любой</option>
+    <option value="yes" {% if filters.rkn == "yes" %}selected{% endif %}>blocked</option>
+    <option value="no" {% if filters.rkn == "no" %}selected{% endif %}>free</option>
+    <option value="unknown" {% if filters.rkn == "unknown" %}selected{% endif %}>не проверено</option>
+  </select>
+  <select name="dns">
+    <option value="">DNS — любой</option>
+    <option value="alive" {% if filters.dns == "alive" %}selected{% endif %}>alive</option>
+    <option value="dead" {% if filters.dns == "dead" %}selected{% endif %}>dead</option>
+    <option value="unknown" {% if filters.dns == "unknown" %}selected{% endif %}>не проверено</option>
+  </select>
+  <select name="brand">
+    <option value="">бренд — любой</option>
+    {% for brand, total, _blocked in brands %}
+    <option value="{{ brand }}" {% if filters.brand == brand %}selected{% endif %}>{{ brand }} ({{ total }})</option>
+    {% endfor %}
+  </select>
+  <select name="sort">
+    <option value="mention_count_desc" {% if filters.sort == "mention_count_desc" %}selected{% endif %}>mentions ↓</option>
+    <option value="mention_count_asc"  {% if filters.sort == "mention_count_asc" %}selected{% endif %}>mentions ↑</option>
+    <option value="domain_asc"         {% if filters.sort == "domain_asc" %}selected{% endif %}>domain A-Я</option>
+    <option value="first_seen_desc"    {% if filters.sort == "first_seen_desc" %}selected{% endif %}>first seen ↓</option>
+    <option value="last_seen_desc"     {% if filters.sort == "last_seen_desc" %}selected{% endif %}>last seen ↓</option>
+  </select>
+  <button type="submit">фильтр</button>
+  <a class="reset" href="/domains">×&nbsp;сбросить</a>
+</form>
+
+<table class="data">
+  <thead>
+    <tr>
+      <th>домен</th><th>бренд</th><th>source</th><th>mentions</th>
+      <th>RKN</th><th>DNS</th><th>IPs</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for r in rows %}
+    <tr>
+      <td><a href="/domains/{{ r.domain }}">{{ r.domain }}</a></td>
+      <td>{{ r.brand_hint or "-" }}</td>
+      <td>{{ r.source }}</td>
+      <td class="num">{{ r.mention_count }}</td>
+      <td>
+        {% if r.rkn_blocked == "yes" %}<span class="badge badge-bad" title="{{ r.rkn_reason }}">blocked</span>
+        {% elif r.rkn_blocked == "no" %}<span class="badge badge-ok">free</span>
+        {% else %}<span class="badge badge-na">?</span>{% endif %}
+      </td>
+      <td>
+        {% if r.dns_status == "alive" %}<span class="badge badge-warn">alive</span>
+        {% elif r.dns_status %}<span class="badge badge-na">{{ r.dns_status }}</span>
+        {% else %}<span class="badge badge-na">?</span>{% endif %}
+      </td>
+      <td><small>{{ r.dns_ips or "" }}</small></td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7"><em>Ничего не найдено по фильтрам.</em></td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<nav class="pagination">
+  {% set qs = "" %}
+  {% for k, v in filters.items() if v %}{% set qs = qs ~ "&" ~ k ~ "=" ~ v %}{% endfor %}
+  {% if page > 1 %}<a href="?page={{ page - 1 }}{{ qs }}">← prev</a>{% endif %}
+  страница {{ page }} из {{ pages }}
+  {% if page < pages %}<a href="?page={{ page + 1 }}{{ qs }}">next →</a>{% endif %}
+</nav>
+{% endblock %}

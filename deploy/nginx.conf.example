@@ -1,0 +1,22 @@
+# TGambling — nginx reverse-proxy.
+# Установка:
+#   sudo cp deploy/nginx.conf.example /etc/nginx/sites-available/tgambling
+#   sudo ln -sf /etc/nginx/sites-available/tgambling /etc/nginx/sites-enabled/
+#   sudo certbot --nginx -d tgambling.your-domain.tld
+#   sudo nginx -t && sudo systemctl reload nginx
+
+server {
+    listen 80;
+    server_name tgambling.your-domain.tld;
+
+    # Certbot подменит на 443/SSL после первой выпуска сертификата.
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+    }
+}

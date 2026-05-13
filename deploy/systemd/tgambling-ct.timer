@@ -1,0 +1,10 @@
+[Unit]
+Description=TGambling CT-logs polling (twice daily)
+
+[Timer]
+OnCalendar=*-*-* 06,18:00:00
+RandomizedDelaySec=20min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

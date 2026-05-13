@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Channels — {{ app_name }}{% endblock %}
+{% block content %}
+<h1>Channels <small>({{ total }})</small></h1>
+
+<table class="data">
+  <thead>
+    <tr>
+      <th>канал</th><th>title</th><th>бренды</th>
+      <th>msgs</th><th>urls</th><th>first seen</th><th>last scraped</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for r in rows %}
+    <tr>
+      <td>{% if r.username %}<a href="https://t.me/{{ r.username }}" target="_blank" rel="noopener">@{{ r.username }}</a>{% else %}<code>{{ r.tg_id }}</code>{% endif %}</td>
+      <td>{{ r.title or "" }}</td>
+      <td>{{ r.brands or "" }}</td>
+      <td class="num">{{ r.message_count }}</td>
+      <td class="num">{{ r.url_count }}</td>
+      <td><small>{{ r.first_seen_at }}</small></td>
+      <td><small>{{ r.last_scraped_at or "—" }}</small></td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7"><em>Каналов нет.</em></td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<nav class="pagination">
+  {% if page > 1 %}<a href="?page={{ page - 1 }}">← prev</a>{% endif %}
+  страница {{ page }} из {{ pages }}
+  {% if page < pages %}<a href="?page={{ page + 1 }}">next →</a>{% endif %}
+</nav>
+{% endblock %}
