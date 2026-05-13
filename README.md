@@ -123,6 +123,12 @@ tgambling channels list                  # сводка по найденным 
 tgambling channels add @username1 @u2    # добавить каналы в отслеживание вручную
 tgambling channels export --format txt   # выгрузить @usernames
 
+tgambling lyzem-discover                 # бесплатная альтернатива TGStat —
+                                         # ищем каналы через Lyzem.com и
+                                         # помечаем их как added_by='lyzem'.
+                                         # На следующем `crawl` пайплайн
+                                         # автоматически их проскрейпит.
+
 tgambling domains --limit 100            # топ доменов по упоминаниям
 tgambling resolve --limit 200            # размотать bit.ly/clck.ru/... до финального домена
 tgambling ct-poll                        # пуллим crt.sh по 18 брендовым keyword'ам

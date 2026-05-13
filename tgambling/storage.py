@@ -511,12 +511,17 @@ def insert_manual_channel(
 
 
 def list_manual_channels(conn: sqlite3.Connection) -> list[sqlite3.Row]:
-    """Каналы, помеченные как `manual` / `fwd_graph` / `ct_reverse` — то, что pipeline
-    должен скрейпить даже без discovery-search.
+    """Каналы, добавленные НЕ через TG-discovery-search.
+
+    Включает: `manual` (вручную из CLI/UI), `lyzem` (через скрейп
+    Lyzem.com), `fwd_graph` (из forward'ов сообщений), `ct_reverse`
+    (reverse-search по доменам CT-логов). Pipeline должен скрейпить
+    их при каждом `tgambling crawl`-проходе, даже если по brand-query
+    в TG-search они не вернулись.
     """
     return list(conn.execute(
         "SELECT id, tg_id, username, title FROM channels "
-        "WHERE added_by IN ('manual', 'fwd_graph', 'ct_reverse') "
+        "WHERE added_by IN ('manual', 'lyzem', 'fwd_graph', 'ct_reverse') "
         "ORDER BY added_at DESC NULLS LAST"
     ))
 

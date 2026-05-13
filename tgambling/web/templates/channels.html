@@ -39,6 +39,8 @@
       <td>
         {% if r.added_by == 'manual' %}
           <span class="badge badge-warn">manual</span>
+        {% elif r.added_by == 'lyzem' %}
+          <span class="badge badge-warn">lyzem</span>
         {% elif r.added_by == 'fwd_graph' %}
           <span class="badge badge-warn">fwd</span>
         {% elif r.added_by == 'ct_reverse' %}

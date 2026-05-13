@@ -7,6 +7,7 @@
   <h2>Запустить</h2>
   <div class="btn-row">
     <button onclick="runJob('crawl')">crawl</button>
+    <button onclick="runJob('lyzem-discover')">lyzem-discover</button>
     <button onclick="runJob('resolve')">resolve</button>
     <button onclick="runJob('ct-poll')">ct-poll</button>
     <button onclick="runJob('rkn-check')">rkn-check</button>
@@ -15,6 +16,8 @@
   <p><small>
     <strong>crawl</strong> требует <code>CRAWL_MODE=telethon</code> + настроенные аккаунты;
     по умолчанию идёт <code>fixture</code>-демо.
+    <strong>lyzem-discover</strong> — публичный TG-search через Lyzem.com (без аккаунтов),
+    находит новые каналы и складывает их как <code>added_by='lyzem'</code>.
     <strong>resolve / ct-poll / dns-check</strong> требуют интернет.
     <strong>rkn-check</strong> кеширует дамп РКН на 6 часов.
   </small></p>

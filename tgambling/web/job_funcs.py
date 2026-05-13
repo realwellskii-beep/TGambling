@@ -20,6 +20,8 @@ def build_job(name: str, db_path: Path) -> Callable[[ProgressCallback], Awaitabl
         return _job_resolve(db_path)
     if name == "ct-poll":
         return _job_ct_poll(db_path)
+    if name == "lyzem-discover":
+        return _job_lyzem_discover(db_path)
     if name == "rkn-check":
         return _job_rkn_check(db_path)
     if name == "dns-check":
@@ -156,6 +158,38 @@ def _job_ct_poll(db_path: Path):
             "domains_new": stats.domains_new,
             "failed_keywords": list(stats.failed_keywords),
             "auto_rkn": auto,
+        }
+
+    return run
+
+
+def _job_lyzem_discover(db_path: Path):
+    async def run(progress: ProgressCallback) -> dict:
+        from tgambling.config import Config
+        from tgambling.discovery.lyzem_runner import run_lyzem_discover
+
+        cfg = Config.load()
+        queries = list(cfg.seeds.all_queries())
+        progress(f"queries={len(queries)} (Lyzem.com)")
+        stats = await run_lyzem_discover(
+            db_path=db_path,
+            queries=queries,
+            config=cfg,
+            limit_per_query=50,
+            max_pages=4,
+            delay_sec=1.5,
+        )
+        progress(
+            f"raw={stats.raw_results} unique={stats.unique_usernames} "
+            f"inserted={stats.inserted} skipped={stats.skipped_existing}"
+        )
+        return {
+            "queries_run": stats.queries_run,
+            "raw_results": stats.raw_results,
+            "unique_usernames": stats.unique_usernames,
+            "inserted": stats.inserted,
+            "skipped_existing": stats.skipped_existing,
+            "failed_queries": stats.failed_queries[:10],
         }
 
     return run

@@ -1,0 +1,719 @@
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf8" />
+    <title>Search results</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    
+  
+
+  <link color="#d84f47" href="/safari-pinned-tab.svg" rel="mask-icon" />
+
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+
+  
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon-180x180.png" />
+  <link rel="apple-touch-icon" sizes="152x152" href="/apple-touch-icon-152x152.png" />
+  <link rel="apple-touch-icon" sizes="144x144" href="/apple-touch-icon-144x144.png" />
+  <link rel="apple-touch-icon" sizes="120x120" href="/apple-touch-icon-120x120.png" />
+  <link rel="apple-touch-icon" sizes="114x114" href="/apple-touch-icon-114x114.png" />
+  <link rel="apple-touch-icon" sizes="76x76" href="/apple-touch-icon-76x76.png" />
+  <link rel="apple-touch-icon" sizes="72x72" href="/apple-touch-icon-72x72.png" />
+  <link rel="apple-touch-icon" sizes="60x60" href="/apple-touch-icon-60x60.png" />
+  <link rel="apple-touch-icon" sizes="57x57" href="/apple-touch-icon-57x57.png" />
+
+  <meta name="apple-mobile-web-app-title" content="Lyzem" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+
+  
+  <link rel="icon" type="image/png" sizes="48x48" href="/android-chrome-48x48.png" />
+  <link rel="icon" type="image/png" sizes="64x64" href="/android-chrome-64x64.png" />
+  <link rel="icon" type="image/png" sizes="72x72" href="/android-chrome-72x72.png" />
+  <link rel="icon" type="image/png" sizes="96x96" href="/android-chrome-96x96.png" />
+  <link rel="icon" type="image/png" sizes="144x144" href="/android-chrome-144x144.png" />
+  <link rel="icon" type="image/png" sizes="168x168" href="/android-chrome-168x168.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/android-chrome-192x192.png" />
+
+  <link rel="manifest" href="/manifest.json" />
+
+    <link href="/opensearch.xml" rel="search" title="Lyzem"
+          type="application/opensearchdescription+xml" />
+
+    <link href="/css/style.css?v=a" rel="stylesheet" />
+  </head>
+  <body>
+    
+  <div class="page-search">
+    <form method="GET" action="/search">
+      <header class="search-header">
+        <div class="search-logo-wrapper">
+          <a href="/">
+            
+  <picture>
+    <source media="(prefers-color-scheme: dark)"
+            srcset="/img/logo-mono-small.png 1x, /img/logo-mono-small@2x.png 2x" />
+    <img src="/img/logo-small.png"
+         srcset="/img/logo-small@2x.png 2x" />
+  </picture>
+
+          </a>
+        </div>
+        <div class="searchbar-filters-wrapper">
+          
+  <div class="searchbar">
+    <input aria-label="Search"
+           autofocus="autofocus"
+           name="q"
+           placeholder=" "
+           minlength="2"
+           type="search"
+           value="vavada"
+           class="searchbar-input"
+    />
+    <div class="searchbar-tips">
+      <div class="searchbar-tips-wrapper">
+        <div class="searchbar-tips-item">
+          <span>Search on Telegram</span>
+        </div>
+        <div class="searchbar-tips-item">
+          <span>Blank for random</span>
+        </div>
+        <div class="searchbar-tips-item">
+          <span>Link for resource status</span>
+        </div>
+        <div class="searchbar-tips-item">
+          <span>Search on Telegram</span>
+        </div>
+      </div>
+    </div>
+    <button aria-label="Perform search"
+            class="searchbar-btn">
+    </button>
+  </div>
+
+          
+  <div class="searchbar-filters">
+
+    
+
+    
+      <label title="All">
+        <div>
+          <input checked="checked"
+                                       name="f"
+                                       type="radio"
+                                       value="all" />
+          <div class="searchbar-filters-check"></div>
+        </div>
+        <div class="searchbar-filters-sprite-wrapper">
+          <span class="search-all"></span>
+        </div>
+      </label>
+    
+      <label title="Channels">
+        <div>
+          <input 
+                                       name="f"
+                                       type="radio"
+                                       value="channels" />
+          <div class="searchbar-filters-check"></div>
+        </div>
+        <div class="searchbar-filters-sprite-wrapper">
+          <span class="search-channel"></span>
+        </div>
+      </label>
+    
+      <label title="Groups">
+        <div>
+          <input 
+                                       name="f"
+                                       type="radio"
+                                       value="groups" />
+          <div class="searchbar-filters-check"></div>
+        </div>
+        <div class="searchbar-filters-sprite-wrapper">
+          <span class="search-group"></span>
+        </div>
+      </label>
+    
+      <label title="Bots">
+        <div>
+          <input 
+                                       name="f"
+                                       type="radio"
+                                       value="bots" />
+          <div class="searchbar-filters-check"></div>
+        </div>
+        <div class="searchbar-filters-sprite-wrapper">
+          <span class="search-bot"></span>
+        </div>
+      </label>
+    
+      <label title="Telegraph">
+        <div>
+          <input 
+                                       name="f"
+                                       type="radio"
+                                       value="telegraph" />
+          <div class="searchbar-filters-check"></div>
+        </div>
+        <div class="searchbar-filters-sprite-wrapper">
+          <span class="search-article"></span>
+        </div>
+      </label>
+    
+      <label title="Messages">
+        <div>
+          <input 
+                                       name="f"
+                                       type="radio"
+                                       value="messages" />
+          <div class="searchbar-filters-check"></div>
+        </div>
+        <div class="searchbar-filters-sprite-wrapper">
+          <span class="search-post"></span>
+        </div>
+      </label>
+    
+
+  </div>
+
+        </div>
+        <div class="searchbar-menu-wrapper">
+          
+  <div class="searchbar-menu" role="button" id="sb-menu-toggle">
+    
+  <svg xmlns="http://www.w3.org/2000/svg"
+       version="1.1"
+       viewBox="0 0 9 6"
+       width="36px">
+    <polyline points="1,1 7,1"
+	      fill="none"
+	      stroke="currentColor"
+	      stroke-linecap="round"
+	      stroke-linejoin="round"
+	      stroke-width="1"/>
+    <polyline points="1,3 7,3"
+	      fill="none"
+	      stroke="currentColor"
+	      stroke-linecap="round"
+	      stroke-linejoin="round"
+	      stroke-width="1"/>
+    <polyline points="1,5 7,5"
+	      fill="none"
+	      stroke="currentColor"
+	      stroke-linecap="round"
+	      stroke-linejoin="round"
+	      stroke-width="1"/>
+  </svg>
+
+  </div>
+  <nav class="searchbar-menu-dropdown" id="sb-menu-dropdown">
+    <ul>
+      
+        <li>
+          <a href="https://blog.lyzem.com">
+            <span class="sb-menu-title">Lyzem Blog</span>
+            <span class="sb-menu-descr">Latest news from Lyzem</span>
+          </a>
+        </li>
+      
+        <li>
+          <a href="https://t.me/lyzemcom">
+            <span class="sb-menu-title">LyzemCom Channel</span>
+            <span class="sb-menu-descr">Latest news from Lyzem</span>
+          </a>
+        </li>
+      
+        <li>
+          <a href="http://banklessc5odms4chsscp5bc7t6bzr4byh44lxv54svyv4bmnopszrad.onion">
+            <span class="sb-menu-title">BanklessCoin</span>
+            <span class="sb-menu-descr">Official link (Tor network)</span>
+          </a>
+        </li>
+      
+    </ul>
+  </nav>
+
+        </div>
+      </header>
+
+      
+        
+  <div class="info-line">
+    <button id="search-settings-gear"
+            type="button"
+            aria-label="toggle settings">
+      <span class="search-settings-gear l-inline-block"
+            aria-hidden="true"></span>
+    </button>
+    <div id="search-rollover">
+      <div>
+        <p class="is-size-6">
+          19 results
+          –
+          386ms
+        </p>
+      </div>
+      <div>
+        <label><span>Per page: </span>
+          <select name="per-page">
+            <option value="10">10</option>
+            <option value="25">25</option>
+            <option value="50">50</option>
+            <option value="100">100</option>
+          </select>
+        </label>
+
+        
+
+      </div>
+    </div>
+  </div>
+
+      
+    </form>
+
+    <div class="l-screenful container-gapped-nocenter">
+      <div class="columns results-wrapper l-dont-overflow-h">
+        <div class="column is-two-thirds">
+          
+            
+            
+  <ul class="search-results">
+    
+      <li class="search-result">
+        <div class="search-result-type-wrapper "
+             
+             title="group">
+          <div class="search-result-type "></div>
+          <div class="search-result-circle"></div>
+          <div class="search-result-type-img">
+            <div class="search-group">
+              <span>group</span>
+            </div>
+          </div>
+        </div>
+        <div class="search-result-info">
+          <p class="search-result-title">
+            <a href="https://t.me/cvavada">
+               VAVADA
+            </a>
+          </p>
+          <p class="search-result-descr">
+            <a href="https://t.me/cvavada"
+               target="_blank">
+              Денег надо!
+ 
+Все вопросы вы можете задать в чате на сайте, кликнув по кнопке «Помощь».
+
+Сайт: https://bit.ly/2ArbHvB
+              
+              
+            </a>
+          </p>
+        </div>
+      </li>
+    
+      <li class="search-result">
+        <div class="search-result-type-wrapper "
+             
+             title="group">
+          <div class="search-result-type "></div>
+          <div class="search-result-circle"></div>
+          <div class="search-result-type-img">
+            <div class="search-group">
+              <span>group</span>
+            </div>
+          </div>
+        </div>
+        <div class="search-result-info">
+          <p class="search-result-title">
+            <a href="https://t.me/riobet_pobeda_bonusy">
+               PLAYDOM VAVADA
+            </a>
+          </p>
+          <p class="search-result-descr">
+            <a href="https://t.me/riobet_pobeda_bonusy"
+               target="_blank">
+              
+              
+              
+            </a>
+          </p>
+        </div>
+      </li>
+    
+      <li class="search-result">
+        <div class="search-result-type-wrapper "
+             
+             title="group">
+          <div class="search-result-type "></div>
+          <div class="search-result-circle"></div>
+          <div class="search-result-type-img">
+            <div class="search-group">
+              <span>group</span>
+            </div>
+          </div>
+        </div>
+        <div class="search-result-info">
+          <p class="search-result-title">
+            <a href="https://t.me/vavada_casino">
+               VAVADA | Резервный канал
+            </a>
+          </p>
+          <p class="search-result-descr">
+            <a href="https://t.me/vavada_casino"
+               target="_blank">
+              Подпишитесь на резервный канал, чтобы всегда иметь ссылку на рабочее зеркало!
+Наш основной канал:
+
+https://t.me/joinchat/AAAAAE9CinVBiJY2ggeHgw
+
+Присоединяйся!
+              
+              
+            </a>
+          </p>
+        </div>
+      </li>
+    
+      <li class="search-result">
+        <div class="search-result-type-wrapper "
+             
+             title="channel">
+          <div class="search-result-type "></div>
+          <div class="search-result-circle"></div>
+          <div class="search-result-type-img">
+            <div class="search-channel">
+              <span>channel</span>
+            </div>
+          </div>
+        </div>
+        <div class="search-result-info">
+          <p class="search-result-title">
+            <a href="https://t.me/herronbet">
+               Халява от Vavada
+            </a>
+          </p>
+          <p class="search-result-descr">
+            <a href="https://t.me/herronbet"
+               target="_blank">
+              
+              
+              
+            </a>
+          </p>
+        </div>
+      </li>
+    
+      <li class="search-result">
+        <div class="search-result-type-wrapper "
+             
+             title="group">
+          <div class="search-result-type "></div>
+          <div class="search-result-circle"></div>
+          <div class="search-result-type-img">
+            <div class="search-group">
+              <span>group</span>
+            </div>
+          </div>
+        </div>
+        <div class="search-result-info">
+          <p class="search-result-title">
+            <a href="https://t.me/vavadac_casino">
+               VAVADA КАЗИНО | ВАВАДА CASINO
+            </a>
+          </p>
+          <p class="search-result-descr">
+            <a href="https://t.me/vavadac_casino"
+               target="_blank">
+              
+              
+              
+            </a>
+          </p>
+        </div>
+      </li>
+    
+      <li class="search-result">
+        <div class="search-result-type-wrapper "
+             
+             title="group">
+          <div class="search-result-type "></div>
+          <div class="search-result-circle"></div>
+          <div class="search-result-type-img">
+            <div class="search-group">
+              <span>group</span>
+            </div>
+          </div>
+        </div>
+        <div class="search-result-info">
+          <p class="search-result-title">
+            <a href="https://t.me/stop_18">
+               Vavada casino схемы бонусы
+            </a>
+          </p>
+          <p class="search-result-descr">
+            <a href="https://t.me/stop_18"
+               target="_blank">
+              https://bit.ly/3buPc74
+https://bit.ly/38OqfEN
+              
+              
+            </a>
+          </p>
+        </div>
+      </li>
+    
+      <li class="search-result">
+        <div class="search-result-type-wrapper "
+             
+             title="group">
+          <div class="search-result-type "></div>
+          <div class="search-result-circle"></div>
+          <div class="search-result-type-img">
+            <div class="search-group">
+              <span>group</span>
+            </div>
+          </div>
+        </div>
+        <div class="search-result-info">
+          <p class="search-result-title">
+            <a href="https://t.me/muzykapi">
+               ВАВАДА|VAVADA|КАЗИНО ВУЛКАН
+            </a>
+          </p>
+          <p class="search-result-descr">
+            <a href="https://t.me/muzykapi"
+               target="_blank">
+              
+              
+              
+            </a>
+          </p>
+        </div>
+      </li>
+    
+      <li class="search-result">
+        <div class="search-result-type-wrapper "
+             
+             title="channel">
+          <div class="search-result-type "></div>
+          <div class="search-result-circle"></div>
+          <div class="search-result-type-img">
+            <div class="search-channel">
+              <span>channel</span>
+            </div>
+          </div>
+        </div>
+        <div class="search-result-info">
+          <p class="search-result-title">
+            <a href="https://t.me/dictator_slots_plays">
+               Vulkan vavada casinox casino x
+            </a>
+          </p>
+          <p class="search-result-descr">
+            <a href="https://t.me/dictator_slots_plays"
+               target="_blank">
+              Тот самый
+              
+              
+            </a>
+          </p>
+        </div>
+      </li>
+    
+      <li class="search-result">
+        <div class="search-result-type-wrapper "
+             
+             title="group">
+          <div class="search-result-type "></div>
+          <div class="search-result-circle"></div>
+          <div class="search-result-type-img">
+            <div class="search-group">
+              <span>group</span>
+            </div>
+          </div>
+        </div>
+        <div class="search-result-info">
+          <p class="search-result-title">
+            <a href="https://t.me/playfortunaofficial3">
+               Vituss2🎰Jozz🎰Booi🎰Vavada
+            </a>
+          </p>
+          <p class="search-result-descr">
+            <a href="https://t.me/playfortunaofficial3"
+               target="_blank">
+              Офицальный телеграм канал
+Cвязь : @andreyins
+              
+              
+            </a>
+          </p>
+        </div>
+      </li>
+    
+      <li class="search-result">
+        <div class="search-result-type-wrapper "
+             
+             title="group">
+          <div class="search-result-type "></div>
+          <div class="search-result-circle"></div>
+          <div class="search-result-type-img">
+            <div class="search-group">
+              <span>group</span>
+            </div>
+          </div>
+        </div>
+        <div class="search-result-info">
+          <p class="search-result-title">
+            <a href="https://t.me/vavada_pin_champion_up">
+               Pin Up 🎰 vavada 🦋 Казино Чемпион
+            </a>
+          </p>
+          <p class="search-result-descr">
+            <a href="https://t.me/vavada_pin_champion_up"
+               target="_blank">
+              Официальный канал✔️
+По рекламе: @Menegerbot_bot
+              
+              
+            </a>
+          </p>
+        </div>
+      </li>
+    
+  </ul>
+
+          
+        </div>
+        <div class="column is-one-third">
+          
+        </div>
+      </div>
+
+      
+        <div class="pager">
+          <ul>
+            
+            
+            
+            
+              
+              
+
+              
+                <li class="pager-current">1</li>
+              
+            
+              
+              
+
+              
+                <li><a href="/search?q=vavada&amp;f=all&amp;l=&amp;p=2&amp;per-page=10">2</a></li>
+              
+            
+          </ul>
+        </div>
+      
+
+    </div>
+
+    
+  <footer class="main-footer">
+    <div class="container">
+      <img src="/img/logo-mono-small.png" />
+
+      <nav class="footer-nav-container">
+        <ul class="footer-nav-col">
+          <li class="footer-nav-title">Bots</li>
+          <li><a href="https://t.me/editorpost_bot">EditorPost</a></li>
+          <li><a href="https://t.me/lyzembot">LyzemBot</a></li>
+          <li><a href="https://t.me/mlyzembot">mLyzem</a></li>
+        </ul>
+        <ul class="footer-nav-col">
+          <li class="footer-nav-title">Lyzem</li>
+          <li><a href="https://www.lyzem.com">Lyzem Search</a></li>
+          
+          <li><a href="https://service.lyzem.com">Lyzem Service</a></li>
+        </ul>
+        <ul class="footer-nav-col">
+          <li class="footer-nav-title">About</li>
+          <li><a href="https://t.me/lyzemcom">Lyzem Official Channel</a></li>
+          
+          <li><a href="https://blog.lyzem.com">Lyzem Blog</a></li>
+        </ul>
+      </nav>
+    </div>
+  </footer>
+
+    
+  <div id="window-bg" class="window-bg" hidden="true">
+
+    <div id="window-profile"
+         class="window-wind"
+         hidden="true">
+      <header>
+        <img src="" />
+        <div>
+          <h3></h3>
+          <p></p>
+        </div>
+      </header>
+      <section></section>
+      <footer>
+        <a id="window-join"
+           class="join" href="" target="_blank" rel="noopener noreferrer">
+          I'm in!
+        </a>
+      </footer>
+    </div>
+
+    <div id="window-loading"
+         class="window-wind"
+         hidden="true">
+      <p>Loading...</p>
+    </div>
+
+    <div id="window-report"
+         class="window-wind"
+         hidden="true">
+      <label>
+        AD to report:
+        <select name="ad"></select>
+      </label>
+      <label>
+        Reason:
+        <select name="reason">
+          <option value="violence">Violence</option>
+          <option value="child-abuse">Child Abuse</option>
+          <option value="pornography">Pornography</option>
+          <option value="illegal-content">Illegal Content</option>
+          <option value="other">Other</option>
+        </select>
+      </label>
+      <textarea></textarea>
+      <button type="button" class="btn btn-centered">Report to Lyzem</button>
+    </div>
+
+    <div id="window-report-thanks"
+         class="window-wind"
+         hidden="true">
+      <p>Thanks for the report, we will control and take action it ASAP</p>
+    </div>
+
+  </div>
+
+  </div>
+
+    <script src="/js/main.js?v2"></script>
+    
+    <script data-goatcounter="https://search.goatcounter.lyzem.com/count"
+            async=""
+            src="https://search.goatcounter.lyzem.com/count.js"></script>
+  </body>
+</html>

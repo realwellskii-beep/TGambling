@@ -376,7 +376,7 @@ def create_app(*, db_path: Path | None = None) -> FastAPI:
         import io
 
         where = (
-            "WHERE added_by IN ('manual', 'fwd_graph', 'ct_reverse')"
+            "WHERE added_by IN ('manual', 'lyzem', 'fwd_graph', 'ct_reverse')"
             if manual_only
             else ""
         )

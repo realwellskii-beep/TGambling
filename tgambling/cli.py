@@ -164,6 +164,116 @@ def ct_poll(keywords: tuple[str, ...], delay: float, timeout: float) -> None:
             click.echo(f"  + {d}")
 
 
+@cli.command("lyzem-discover")
+@click.option(
+    "--brand",
+    "brands",
+    multiple=True,
+    help="Какой бренд из seed_brands.yml использовать. Можно несколько; "
+    "по умолчанию — все.",
+)
+@click.option(
+    "--query",
+    "extra_queries",
+    multiple=True,
+    help="Дополнительные query-строки (не из seed-файла).",
+)
+@click.option(
+    "--limit-per-query",
+    type=int,
+    default=50,
+    show_default=True,
+    help="Сколько уникальных каналов взять на один query.",
+)
+@click.option(
+    "--max-pages",
+    type=int,
+    default=4,
+    show_default=True,
+    help="Сколько страниц Lyzem пролистать на один query (по 25 результатов).",
+)
+@click.option(
+    "--delay",
+    type=float,
+    default=1.5,
+    show_default=True,
+    help="Пауза между запросами, сек (rate-limit вежливости).",
+)
+@click.option(
+    "--channels-only",
+    is_flag=True,
+    help="Только TG-channels (без групп). По умолчанию — и каналы, и группы.",
+)
+def lyzem_discover(
+    brands: tuple[str, ...],
+    extra_queries: tuple[str, ...],
+    limit_per_query: int,
+    max_pages: int,
+    delay: float,
+    channels_only: bool,
+) -> None:
+    """Discovery через Lyzem.com — публичный TG-search.
+
+    Бесплатная альтернатива TGStat. Lyzem индексирует каналы/группы по
+    заглавиям, описаниям и сообщениям; мы дёргаем его HTML-поиском по
+    brand-query'ям из seed-файла и складываем найденные @username'ы в БД
+    как `added_by='lyzem'`. Pipeline (через Telethon) на следующем
+    `tgambling crawl` автоматически их подхватит и проскрейпит full-history.
+
+    Примеры:
+
+      tgambling lyzem-discover
+      tgambling lyzem-discover --brand vavada --brand 1win
+      tgambling lyzem-discover --query "casino bonus" --query "888starz"
+      tgambling lyzem-discover --channels-only --limit-per-query 100
+    """
+    from tgambling.discovery.lyzem_runner import run_lyzem_discover
+
+    config = Config.load()
+
+    queries: list[tuple[str, str]] = []
+    all_brand_queries = list(config.seeds.all_queries())
+    if brands:
+        wanted = {b.lower() for b in brands}
+        queries.extend(
+            (b, q) for b, q in all_brand_queries if b.lower() in wanted
+        )
+    elif not extra_queries:
+        queries = all_brand_queries
+    for q in extra_queries:
+        queries.append(("(adhoc)", q))
+
+    if not queries:
+        click.echo("Нет ни одного query — нечего искать. "
+                   "Передайте --brand/--query или проверьте seed_brands.yml.")
+        return
+
+    types = ("channel",) if channels_only else ("channel", "group")
+    click.echo(f"Lyzem discovery: {len(queries)} queries, types={types}")
+
+    stats = asyncio.run(
+        run_lyzem_discover(
+            db_path=config.db_path,
+            queries=queries,
+            config=config,
+            limit_per_query=limit_per_query,
+            max_pages=max_pages,
+            delay_sec=delay,
+            types=types,
+        )
+    )
+    click.echo("--- lyzem-discover complete ---")
+    click.echo(f"queries run:        {stats.queries_run}")
+    click.echo(f"raw results:        {stats.raw_results}")
+    click.echo(f"unique usernames:   {stats.unique_usernames}")
+    click.echo(f"inserted (new):     {stats.inserted}")
+    click.echo(f"skipped (existing): {stats.skipped_existing}")
+    if stats.failed_queries:
+        click.echo(f"failed queries:     {len(stats.failed_queries)}")
+        for q in stats.failed_queries[:10]:
+            click.echo(f"  ! {q}")
+
+
 @cli.command("rkn-check")
 def rkn_check() -> None:
     """Проверить наши домены против реестра zapret-info/z-i.
@@ -451,7 +561,7 @@ def channels_export_cmd(fmt: str, out: str, manual_only: bool) -> None:
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     where = (
-        "WHERE added_by IN ('manual', 'fwd_graph', 'ct_reverse')"
+        "WHERE added_by IN ('manual', 'lyzem', 'fwd_graph', 'ct_reverse')"
         if manual_only
         else ""
     )
