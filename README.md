@@ -1,3 +1,8 @@
+﻿> ⚠️ **Вторичная ветка разработки**
+>
+> Основной репозиторий: https://github.com/wellskii/TGambling
+> Этот репозиторий используется как вторичная копия для параллельной разработки (Devin / эксперименты).
+> Источник правды: `wellskii/TGambling`.
 # TGambling
 
 > Detector of online-casino channels and their mirror domains in Telegram.
@@ -136,3 +141,4 @@ pytest
 ## Лицензия
 
 Proprietary. Все права принадлежат @wellskii.
+
