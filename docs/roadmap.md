@@ -95,6 +95,26 @@
 - [ ] OCR изображений в постах (часто URL — на картинке, чтобы обойти текстовые фильтры).
 - [ ] Zero-width / homoglyph deobfuscation в URL (`1XВ€T`, `1xbеt` с кириллической `е`).
 
+## v0.8 — Drop-recon (PoC)
+
+Сбор реквизитов дропов (телефоны/карты/СБП) с найденных alive-сайтов казино.
+
+- [x] **Scaffold**: `scripts/dropoffs_poc/` — отдельная зона, не интегрирована в основную пайплайн-схему.
+  - `recon_casher35.py` — full pipeline под casher35.win (registration → captcha → IMAP → cashier → методы).
+  - `register_via_cdp.py` — подключение Playwright к видимому Chrome через CDP (`http://localhost:29229`) для human-in-the-loop капчи.
+  - `captcha_solver.py` — OpenCV template-matching (4 метода, confidence до 0.93).
+  - `rucaptcha_client.py` — rucaptcha.com `coordinates` API (баланс $300, ~$0.005/решение, 20-30 сек).
+  - `email_verifier.py` — IMAP-полл для rambler-почт (16/40 рабочих).
+  - `.secrets/emails.txt` — 40 rambler-аккаунтов (chmod 600, в `.gitignore`).
+- [x] **Регистрация + капча** — координаты от rucaptcha 100% правильные (визуально проверено), но в DOM-trail mouse'а Geetest-вариант от GravityGroup детектит автоматизацию даже после stealth + Bezier + jitter. 5/6 drag-ов reject'ятся.
+- [x] **State detection** — пять состояний после submit (`logged_in / email_taken / captcha_still / captcha_failed / form_closed`), hysteresis-логика подтверждения.
+- [ ] **PerimeterX обход для casher35.win** — после ~30 попыток сайт глушит модалку капчи (overlay открывается и тут же закрывается, `dataImgs: 0`). Нужно либо ждать (часы), либо переключаться на свежие резидентные IP, либо подменять browser-fingerprint глубже (canvas/webgl/font noise).
+- [ ] **Альтернативный путь — простые сайты.** Из 153 alive выбрать те, где НЕТ go-captcha/PerimeterX (HEAD + GET-проба), доказать pipeline там, потом возвращаться к casher35.
+- [ ] **Human drag-trail recorder.** Записать с десктопа реальную траекторию курсора + timings (5-10 раз), реплеить один из них с джиттером на каждой регистрации. Координаты — от rucaptcha, trail — от человека. Минует humanness-check Geetest по архитектуре (это не имитация, а реальная человеческая запись). Хранить trails в `.secrets/drag_trails/*.json`.
+- [ ] **Generic-адаптер.** Эвристики: `input[type=password]`, `button:has-text(пополн|депозит|cashier|deposit)`, `data-method`. После успеха на 2-3 простых — гонять на остальных.
+- [ ] **Honeypot detection.** ×3 сессии с разных IP, сравнить реквизиты. Если совпадают на всех — статика; если ротация — нужно собирать многократно.
+- [ ] **UI `/dropoffs`** — список (домен × метод × реквизит) + экспорт CSV + ручной запуск recon на один домен.
+
 ## Идеи (без приоритетов)
 
 - [ ] **Раздельный пул прокси для TG vs не-TG воркеров.** Сейчас `proxy_uri` хранится на аккаунте и используется только Telethon'ом. Не-TG воркеры (`dns-check`, `resolve` shortlinks, alive-probe) ходят с локального IP сервера, что:

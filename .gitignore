@@ -49,3 +49,8 @@ logs/
 data/seed_brands_test.yml
 # Сами выгрузки не коммитим — они генерируются из БД `tgambling export`.
 data/exports/
+scripts/dropoffs_poc/.secrets/
+
+# Drop-recon runs (Chrome profiles + screenshots, тяжёлые, не для git).
+data/dropoffs/
+scripts/dropoffs_poc/__pycache__/
