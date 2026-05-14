@@ -38,6 +38,8 @@ dev = [
     "aioresponses>=0.7",
     "ruff>=0.5",
     "httpx>=0.27",
+    # Для antibot_detect (network.py — парсинг TLS-сертификатов / SAN / SPKI).
+    "cryptography>=42",
     # Для тестов web-UI.
     "fastapi>=0.110",
     "jinja2>=3.1",
